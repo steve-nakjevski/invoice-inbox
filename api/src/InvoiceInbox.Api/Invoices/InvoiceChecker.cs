@@ -79,7 +79,7 @@ public static class InvoiceChecker
             return;
         }
 
-        if (fields.Tax is { } tax && tax > 0
+        if (fields.Tax is { } tax && tax != 0
             && Matches(sum, total)
             && (subtotal is null || Matches(subtotal.Value + tax, total)))
         {

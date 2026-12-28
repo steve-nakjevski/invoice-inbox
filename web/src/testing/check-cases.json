@@ -1201,5 +1201,131 @@
       "duplicateOfApproved": false
     },
     "expect": []
+  },
+  {
+    "name": "credit note line prices include tax",
+    "fields": {
+      "supplierName": "Blue Harbor Supplies",
+      "invoiceNumber": "BH-1001",
+      "invoiceDate": "2026-11-02",
+      "dueDate": "2026-12-02",
+      "currency": "EUR",
+      "lines": [
+        {
+          "description": "Desk",
+          "quantity": -2,
+          "unitPrice": 300,
+          "amount": -600
+        },
+        {
+          "description": "Office chair",
+          "quantity": -4,
+          "unitPrice": 129,
+          "amount": -516
+        }
+      ],
+      "subtotal": -930,
+      "tax": -186,
+      "total": -1116
+    },
+    "context": {
+      "supplierKnown": true,
+      "duplicateExists": false,
+      "duplicateOfApproved": false
+    },
+    "expect": [
+      {
+        "code": "taxIncluded",
+        "field": "tax",
+        "message": "The line amounts already include the tax of -186.00.",
+        "blocksApproval": false
+      }
+    ]
+  },
+  {
+    "name": "two cents off is not accepted",
+    "fields": {
+      "supplierName": "Blue Harbor Supplies",
+      "invoiceNumber": "BH-1001",
+      "invoiceDate": "2026-11-02",
+      "dueDate": "2026-12-02",
+      "currency": "EUR",
+      "lines": [
+        {
+          "description": "Copy paper",
+          "quantity": null,
+          "unitPrice": null,
+          "amount": 49.98
+        },
+        {
+          "description": "Printer toner",
+          "quantity": 1,
+          "unitPrice": 50,
+          "amount": 50
+        }
+      ],
+      "subtotal": 100,
+      "tax": null,
+      "total": 100
+    },
+    "context": {
+      "supplierKnown": true,
+      "duplicateExists": false,
+      "duplicateOfApproved": false
+    },
+    "expect": [
+      {
+        "code": "totalsMismatch",
+        "field": "subtotal",
+        "message": "Lines add up to 99.98, but the subtotal says 100.00.",
+        "blocksApproval": true
+      }
+    ]
+  },
+  {
+    "name": "tax of zero never gives the tax note",
+    "fields": {
+      "supplierName": "Blue Harbor Supplies",
+      "invoiceNumber": "BH-1001",
+      "invoiceDate": "2026-11-02",
+      "dueDate": "2026-12-02",
+      "currency": "EUR",
+      "lines": [
+        {
+          "description": "Copy paper",
+          "quantity": 20,
+          "unitPrice": 5,
+          "amount": 100
+        },
+        {
+          "description": "Printer toner",
+          "quantity": 1,
+          "unitPrice": 50,
+          "amount": 50
+        }
+      ],
+      "subtotal": 140,
+      "tax": 0,
+      "total": 150
+    },
+    "context": {
+      "supplierKnown": true,
+      "duplicateExists": false,
+      "duplicateOfApproved": false
+    },
+    "expect": [
+      {
+        "code": "totalsMismatch",
+        "field": "subtotal",
+        "message": "Lines add up to 150.00, but the subtotal says 140.00.",
+        "blocksApproval": true
+      },
+      {
+        "code": "totalsMismatch",
+        "field": "total",
+        "message": "Subtotal plus tax is 140.00, but the total says 150.00.",
+        "blocksApproval": true
+      }
+    ]
   }
 ]
