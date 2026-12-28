@@ -226,6 +226,52 @@ public class AuthTests(ApiFactory factory)
         Assert.Equal(HttpStatusCode.NoContent, logout.StatusCode);
     }
 
+    [Fact]
+    public async Task UnsafeRequest_WithoutSecFetchSite_ButAForeignOrigin_Returns403()
+    {
+        using var client = await factory.SignedInClientAsync();
+        client.DefaultRequestHeaders.Add("Origin", "https://other-site.example");
+
+        using var logout = await client.PostAsync("/api/auth/logout", null, Cancellation);
+        using var me = await client.GetAsync("/api/auth/me", Cancellation);
+
+        Assert.Equal(HttpStatusCode.Forbidden, logout.StatusCode);
+        await ReadProblemAsync(logout);
+        Assert.Equal(HttpStatusCode.OK, me.StatusCode);
+    }
+
+    [Fact]
+    public async Task UnsafeRequest_WithoutSecFetchSite_AndItsOwnOrigin_IsAllowed()
+    {
+        using var client = await factory.SignedInClientAsync();
+        client.DefaultRequestHeaders.Add("Origin", client.BaseAddress!.GetLeftPart(UriPartial.Authority));
+
+        using var logout = await client.PostAsync("/api/auth/logout", null, Cancellation);
+
+        Assert.Equal(HttpStatusCode.NoContent, logout.StatusCode);
+    }
+
+    [Fact]
+    public async Task UnsafeRequest_MarkedSameSite_Returns403()
+    {
+        using var client = await factory.SignedInClientAsync();
+        client.DefaultRequestHeaders.Add("Sec-Fetch-Site", "same-site");
+
+        using var logout = await client.PostAsync("/api/auth/logout", null, Cancellation);
+
+        Assert.Equal(HttpStatusCode.Forbidden, logout.StatusCode);
+    }
+
+    [Fact]
+    public async Task UnsafeRequest_WithNeitherHeader_IsAllowed()
+    {
+        using var client = await factory.SignedInClientAsync();
+
+        using var logout = await client.PostAsync("/api/auth/logout", null, Cancellation);
+
+        Assert.Equal(HttpStatusCode.NoContent, logout.StatusCode);
+    }
+
     /// <summary>A second host with its own database, so the user of the shared host is not touched.</summary>
     private WebApplicationFactory<Program> HostWith(string database, params (string Setting, string Value)[] settings) =>
         factory.WithWebHostBuilder(builder =>
