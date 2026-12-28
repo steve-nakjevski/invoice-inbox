@@ -177,6 +177,21 @@ public class ExportTests(ApiFactory factory)
     [InlineData("a\nb", "\"a\nb\"")]
     [InlineData("a\r\nb", "\"a\r\nb\"")]
     [InlineData("=a,b", "\"'=a,b\"")]
+    [InlineData("Acme;=1+1", "Acme;'=1+1")]
+    [InlineData("Acme; =1+1", "Acme; '=1+1")]
+    [InlineData("=1;+2; -3;@x", "'=1;'+2; '-3;'@x")]
+    [InlineData("Acme\t=1+1", "Acme\t'=1+1")]
+    [InlineData("Acme\n=1+1", "\"Acme\n'=1+1\"")]
+    [InlineData("Acme\r\n @x", "\"Acme\r\n '@x\"")]
+    [InlineData("\t=1", "'\t'=1")]
+    [InlineData("\uFF1D1+1", "'\uFF1D1+1")]
+    [InlineData("\uFF0B1", "'\uFF0B1")]
+    [InlineData("\uFF0D1", "'\uFF0D1")]
+    [InlineData("\uFF20x", "'\uFF20x")]
+    [InlineData("Acme;\uFF1D1", "Acme;'\uFF1D1")]
+    [InlineData("A-B", "A-B")]
+    [InlineData("a+b@example.com", "a+b@example.com")]
+    [InlineData("Acme; Sons", "Acme; Sons")]
     public void Cell(string? value, string expected) => Assert.Equal(expected, Csv.Cell(value));
 
     private static Invoice Approved() => new()

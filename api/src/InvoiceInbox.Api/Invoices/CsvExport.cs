@@ -1,12 +1,13 @@
 using System.Buffers;
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using InvoiceInbox.Api.Data;
 
 namespace InvoiceInbox.Api.Invoices;
 
 /// <summary>Writes invoices as a CSV file for a spreadsheet.</summary>
-public static class Csv
+public static partial class Csv
 {
     private const string Header = "Supplier,Invoice number,Invoice date,Due date,Currency,Subtotal,Tax,Total,Approved at";
     private const string RowEnd = "\r\n";
@@ -40,7 +41,10 @@ public static class Csv
     }
 
     /// <summary>
-    /// A text as one cell. A leading apostrophe keeps a spreadsheet from running the text as a formula.
+    /// A text as one cell. An apostrophe keeps a spreadsheet from running the text as a formula. It goes before a
+    /// formula character at the start, and also before one that follows a semicolon, a tab or a line break: some
+    /// spreadsheets split the file there (usual where the decimal sign is a comma), and the rest of the text would
+    /// start a cell of its own.
     /// </summary>
     public static string Cell(string? value)
     {
@@ -49,11 +53,16 @@ public static class Csv
             return "";
         }
 
-        var text = value[0] is '=' or '+' or '-' or '@' or '\t' or '\r' ? "'" + value : value;
+        var text = FormulaStart().Replace(value, "'");
         return text.AsSpan().ContainsAny(NeedsQuotes)
             ? "\"" + text.Replace("\"", "\"\"", StringComparison.Ordinal) + "\""
             : text;
     }
+
+    // The places for an apostrophe: before a tab or carriage return that starts the value, and before = + - @ or a
+    // full-width form of them that comes first in the value or after ; tab or a line break, spaces aside.
+    [GeneratedRegex(@"^(?=[\t\r])|(?<=(^|[;\t\r\n]) *)(?=[=+\-@\uFF1D\uFF0B\uFF0D\uFF20])")]
+    private static partial Regex FormulaStart();
 
     private static string? Date(DateOnly? date) => date?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
