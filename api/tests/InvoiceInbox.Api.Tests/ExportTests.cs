@@ -144,21 +144,23 @@ public class ExportTests(ApiFactory factory)
     public async Task Export_InvoicesApprovedAtTheSameMoment_AreOrderedById()
     {
         using var client = await SignedInAfterResetAsync();
-        var numbers = new List<(Guid Id, string Number)>();
-        for (var n = 1; n <= 4; n++)
+        // Stored from the highest id to the lowest, so that the order they were written in is not the order expected.
+        for (var n = 4; n >= 1; n--)
         {
-            var number = string.Create(CultureInfo.InvariantCulture, $"BH-{n}");
-            var id = await NewApprovedAsync(client, fields => fields["invoiceNumber"] = number);
-            await SetDecidedAtAsync(id, new DateTime(2026, 12, 2, 8, 0, 0, DateTimeKind.Utc));
-            numbers.Add((id, number));
+            await using var scope = factory.Services.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var invoice = Approved();
+            invoice.Id = new Guid(n, 0, 0, new byte[8]);
+            invoice.Status = InvoiceStatus.Approved;
+            invoice.InvoiceNumber = string.Create(CultureInfo.InvariantCulture, $"BH-{n}");
+            db.Invoices.Add(invoice);
+            // One save for each: a shared save may put the rows in the order of their ids.
+            await db.SaveChangesAsync(Cancellation);
         }
 
         var rows = (await ExportAsync(client)).Split("\r\n", StringSplitOptions.RemoveEmptyEntries).Skip(1);
 
-        // PostgreSQL orders a uuid by its bytes, which is the order of its text.
-        Assert.Equal(
-            numbers.OrderBy(n => n.Id.ToString(), StringComparer.Ordinal).Select(n => n.Number),
-            rows.Select(row => row.Split(',')[1]));
+        Assert.Equal(["BH-1", "BH-2", "BH-3", "BH-4"], rows.Select(row => row.Split(',')[1]));
     }
 
     [Theory]
