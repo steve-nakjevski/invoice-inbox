@@ -1,0 +1,89 @@
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter, Router } from '@angular/router';
+import { SignInResult } from '../../core/models';
+import { Session } from '../../core/session';
+import { SignIn } from './sign-in';
+
+describe('SignIn', () => {
+  const signIn = vi.fn<Session['signIn']>();
+  let fixture: ComponentFixture<SignIn>;
+  let page: HTMLElement;
+
+  beforeEach(async () => {
+    signIn.mockReset();
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), { provide: Session, useValue: { signIn } }],
+    });
+    fixture = TestBed.createComponent(SignIn);
+    page = fixture.nativeElement;
+    await fixture.whenStable();
+  });
+
+  const button = () => page.querySelector<HTMLButtonElement>('button[type=submit]')!;
+  const message = () => page.querySelector('[role=alert]')!.textContent.trim();
+
+  async function fill(type: 'email' | 'password', value: string): Promise<void> {
+    const input = page.querySelector<HTMLInputElement>(`input[type=${type}]`)!;
+    input.value = value;
+    input.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+  }
+
+  async function submit(): Promise<void> {
+    await fill('email', 'demo@example.com');
+    await fill('password', 'secret-password');
+    button().click();
+    await fixture.whenStable();
+  }
+
+  it('disables the button until both fields are filled', async () => {
+    expect(button().disabled).toBe(true);
+    await fill('email', 'demo@example.com');
+    expect(button().disabled).toBe(true);
+    await fill('password', 'secret-password');
+    expect(button().disabled).toBe(false);
+  });
+
+  it('shows "Email or password is not right." when signIn returns "wrong"', async () => {
+    signIn.mockResolvedValue('wrong');
+    await submit();
+    expect(message()).toBe('Email or password is not right.');
+  });
+
+  it('shows "Too many tries. Wait a minute and try again." on "tooMany"', async () => {
+    signIn.mockResolvedValue('tooMany');
+    await submit();
+    expect(message()).toBe('Too many tries. Wait a minute and try again.');
+  });
+
+  it('shows a plain message on "error"', async () => {
+    signIn.mockResolvedValue('error');
+    await submit();
+    expect(message()).toBe('Sign-in did not work. Please try again.');
+  });
+
+  it('goes to /invoices after "ok"', async () => {
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    signIn.mockResolvedValue('ok');
+    await submit();
+    expect(signIn).toHaveBeenCalledExactlyOnceWith('demo@example.com', 'secret-password');
+    expect(navigate).toHaveBeenCalledExactlyOnceWith('/invoices');
+  });
+
+  it('disables the button and clears the message while a sign-in is running', async () => {
+    signIn.mockResolvedValue('wrong');
+    await submit();
+
+    let finish!: (result: SignInResult) => void;
+    signIn.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    await submit();
+    expect(button().disabled).toBe(true);
+    expect(message()).toBe('');
+
+    page.querySelector('form')!.dispatchEvent(new Event('submit'));
+    expect(signIn).toHaveBeenCalledTimes(2);
+
+    finish('wrong');
+    await vi.waitFor(() => expect(button().disabled).toBe(false));
+  });
+});
