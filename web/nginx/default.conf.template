@@ -1,20 +1,45 @@
-# The nginx image fills in ${UPLOAD_MAX_MB} when the container starts.
 server {
     listen 8080;
     root /usr/share/nginx/html;
+    server_tokens off;
 
-    client_max_body_size ${UPLOAD_MAX_MB}m;
+    # The API enforces the real limit (UPLOAD_MAX_MB, at most 15) and gives the readable answer.
+    client_max_body_size 16m;
 
     # Docker's own DNS. With the address in a variable, nginx looks it up again
     # while running, so it finds the api container after that one is replaced.
     resolver 127.0.0.11 valid=10s;
     set $api_address http://api:8080;
 
+    # The headers are repeated in each location for static files, not set once above:
+    # /api/ would inherit them and repeat what the API sends.
     location / {
         try_files $uri /index.html;
+
+        add_header X-Content-Type-Options nosniff always;
+        add_header Referrer-Policy same-origin always;
+        add_header X-Frame-Options SAMEORIGIN always;
     }
 
-    location /api/ {
+    # "/" and every app route end up here. It names the current build files,
+    # so the browser must ask again each time.
+    location = /index.html {
+        add_header Cache-Control no-cache;
+        add_header X-Content-Type-Options nosniff always;
+        add_header Referrer-Policy same-origin always;
+        add_header X-Frame-Options SAMEORIGIN always;
+    }
+
+    # A missing build file is a 404, not the app.
+    location ~* \.(js|css|map|woff2?|ttf|otf|eot|png|jpe?g|gif|svg|webp|avif|ico)$ {
+        try_files $uri =404;
+
+        add_header X-Content-Type-Options nosniff always;
+        add_header Referrer-Policy same-origin always;
+        add_header X-Frame-Options SAMEORIGIN always;
+    }
+
+    location ^~ /api/ {
         proxy_pass $api_address;
         proxy_set_header Host $http_host;
 
