@@ -38,15 +38,14 @@ public static class InvoiceEndpoints
     };
 
     /// <summary>
-    /// Runs a change that saves an invoice and answers <paramref name="saved"/>. When someone else saved the invoice
-    /// after it was read, nothing is stored and the answer is 409.
+    /// Runs a change that saves an invoice and returns its answer. When someone else saved the invoice after it was
+    /// read, nothing is stored and the answer is 409.
     /// </summary>
-    public static async Task<IResult> UnlessChangedAsync(Func<Task> change, IResult saved)
+    public static async Task<IResult> UnlessChangedAsync(Func<Task<IResult>> change)
     {
         try
         {
-            await change();
-            return saved;
+            return await change();
         }
         catch (DbUpdateConcurrencyException)
         {

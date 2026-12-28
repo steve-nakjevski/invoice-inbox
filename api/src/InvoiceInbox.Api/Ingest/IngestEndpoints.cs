@@ -68,16 +68,16 @@ public static class IngestEndpoints
         using var text = new StreamReader(new MemoryStream(body), Encoding.UTF8);
         var answer = AiAnswerReader.Read(await text.ReadToEndAsync(ct));
 
-        return await InvoiceEndpoints.UnlessChangedAsync(
-            async () =>
+        return await InvoiceEndpoints.UnlessChangedAsync(async () =>
+        {
+            await invoices.ApplyAnswerAsync(invoice, answer, ct);
+            if (options.Value.CaptureFolder is { Length: > 0 } folder)
             {
-                await invoices.ApplyAnswerAsync(invoice, answer, ct);
-                if (options.Value.CaptureFolder is { Length: > 0 } folder)
-                {
-                    await CaptureAsync(folder, id, body, loggers.CreateLogger(typeof(IngestEndpoints)), ct);
-                }
-            },
-            TypedResults.NoContent());
+                await CaptureAsync(folder, id, body, loggers.CreateLogger(typeof(IngestEndpoints)));
+            }
+
+            return TypedResults.NoContent();
+        });
     }
 
     private static async Task<IResult> FailureAsync(
@@ -95,14 +95,17 @@ public static class IngestEndpoints
         }
 
         var reason = FieldRules.CleanText(report.Reason, 300) ?? ReaderProblem;
-        if (report.Detail is { } detail)
+        return await InvoiceEndpoints.UnlessChangedAsync(async () =>
         {
-            loggers.CreateLogger(typeof(IngestEndpoints)).LogWarning(
-                "The invoice reader reported a problem with invoice {InvoiceId}: {Detail}", id, ForLog(detail));
-        }
+            await invoices.ApplyAnswerAsync(invoice, new AiReadResult.Failed(reason), ct);
+            if (report.Detail is { } detail)
+            {
+                loggers.CreateLogger(typeof(IngestEndpoints)).LogWarning(
+                    "The invoice reader reported a problem with invoice {InvoiceId}: {Detail}", id, ForLog(detail));
+            }
 
-        return await InvoiceEndpoints.UnlessChangedAsync(
-            () => invoices.ApplyAnswerAsync(invoice, new AiReadResult.Failed(reason), ct), TypedResults.NoContent());
+            return TypedResults.NoContent();
+        });
     }
 
     private static IResult NotWaiting() => TypedResults.Problem(
@@ -127,13 +130,14 @@ public static class IngestEndpoints
         return read.ToArray();
     }
 
-    // Keeps the answer as it came, to build test cases from. The invoice is saved by now, so a failure here is only noted.
-    private static async Task CaptureAsync(string folder, Guid id, byte[] body, ILogger logger, CancellationToken ct)
+    // Keeps the answer as it came, to build test cases from. The invoice is saved by now, so a failure here is only noted,
+    // and a caller that goes away does not stop the writing.
+    private static async Task CaptureAsync(string folder, Guid id, byte[] body, ILogger logger)
     {
         try
         {
             Directory.CreateDirectory(folder);
-            await File.WriteAllBytesAsync(Path.Combine(folder, $"{id}.json"), body, ct);
+            await File.WriteAllBytesAsync(Path.Combine(folder, $"{id}.json"), body, CancellationToken.None);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {

@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text;
@@ -7,7 +6,6 @@ using InvoiceInbox.Api.Invoices;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -112,7 +110,9 @@ public class IngestTests(ApiFactory factory)
         await AssertProblemAsync(response, HttpStatusCode.Conflict, NotWaiting);
         var second = await factory.StoredAsync(id);
         Assert.Equal(first.SupplierName, second.SupplierName);
+        Assert.Equal(first.InvoiceNumber, second.InvoiceNumber);
         Assert.Equal(first.Total, second.Total);
+        Assert.Equal(first.Lines.Count, second.Lines.Count);
         Assert.Equal(first.UpdatedAt, second.UpdatedAt);
         Assert.Equal(problems, (await DetailAsync(id)).Problems);
     }
@@ -158,6 +158,51 @@ public class IngestTests(ApiFactory factory)
         await AssertProblemAsync(lost, HttpStatusCode.Conflict, "The invoice was changed in the meantime.");
         Assert.Equal(2, (await factory.StoredAsync(id)).Lines.Count);
         Array.ForEach(responses, r => r.Dispose());
+    }
+
+    [Fact]
+    public async Task Answer_ThatLosesTheRace_Returns409_AndWritesNoCapture()
+    {
+        var id = await NewProcessingAfterResetAsync();
+        var parent = Directory.CreateTempSubdirectory("invoice-inbox-captures-");
+        try
+        {
+            var folder = Path.Combine(parent.FullName, "answers");
+            await using var host = factory
+                .HostWith(("Ingest:CaptureFolder", folder))
+                .WithWebHostBuilder(builder => builder.ConfigureTestServices(services => services.ConfigureDbContext<AppDbContext>(
+                    options => options.AddInterceptors(new SomeoneElseSavesFirst(factory)))));
+            using var reader = ApiFactory.ReaderClient(host);
+
+            using var response = await reader.PostAnswerAsync(id, TestInvoices.Answer("clean.json"));
+
+            await AssertProblemAsync(response, HttpStatusCode.Conflict, "The invoice was changed in the meantime.");
+            Assert.False(Directory.Exists(folder));
+        }
+        finally
+        {
+            parent.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Failure_ThatLosesTheRace_Returns409_AndLogsNoDetail()
+    {
+        var id = await NewProcessingAfterResetAsync();
+        var log = new ListLogger();
+        await using var host = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+        {
+            services.AddSingleton<ILoggerProvider>(log);
+            services.ConfigureDbContext<AppDbContext>(options => options.AddInterceptors(new SomeoneElseSavesFirst(factory)));
+        }));
+        using var reader = ApiFactory.ReaderClient(host);
+
+        using var response = await reader.PostAsJsonAsync(
+            $"/api/ingest/{id}/failure", new { reason = "Busy.", detail = "Timed out." }, Cancellation);
+
+        await AssertProblemAsync(response, HttpStatusCode.Conflict, "The invoice was changed in the meantime.");
+        Assert.Empty(log.ValuesNamed("Detail"));
+        Assert.Equal(InvoiceStatus.Processing, (await factory.StoredAsync(id)).Status);
     }
 
     [Fact]
@@ -533,70 +578,4 @@ public class IngestTests(ApiFactory factory)
     }
 
     private sealed record Created(Guid InvoiceId, string Model);
-
-    /// <summary>A body sent without saying how long it is.</summary>
-    private sealed class UnannouncedContent(byte[] bytes) : HttpContent
-    {
-        protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context) =>
-            stream.WriteAsync(bytes).AsTask();
-
-        protected override bool TryComputeLength(out long length)
-        {
-            length = 0;
-            return false;
-        }
-    }
-
-    /// <summary>Makes saves of invoices wait until the given number of them have arrived.</summary>
-    private sealed class SaveTogether(int count) : SaveChangesInterceptor
-    {
-        private readonly TaskCompletionSource _all = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        private int _arrived;
-
-        public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(
-            DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
-        {
-            if (eventData.Context!.ChangeTracker.Entries<Invoice>().Any(e => e.State == EntityState.Modified))
-            {
-                if (Interlocked.Increment(ref _arrived) == count)
-                {
-                    _all.SetResult();
-                }
-
-                await _all.Task.WaitAsync(TimeSpan.FromSeconds(10), cancellationToken);
-            }
-
-            return result;
-        }
-    }
-
-    /// <summary>Keeps the named values of everything that is logged.</summary>
-    private sealed class ListLogger : ILoggerProvider, ILogger
-    {
-        private readonly ConcurrentQueue<KeyValuePair<string, object?>> _values = new();
-
-        public IEnumerable<object?> ValuesNamed(string name) => _values.Where(v => v.Key == name).Select(v => v.Value);
-
-        public ILogger CreateLogger(string categoryName) => this;
-
-        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-
-        public bool IsEnabled(LogLevel logLevel) => true;
-
-        public void Log<TState>(
-            LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
-        {
-            if (state is IEnumerable<KeyValuePair<string, object?>> values)
-            {
-                foreach (var value in values)
-                {
-                    _values.Enqueue(value);
-                }
-            }
-        }
-
-        public void Dispose()
-        {
-        }
-    }
 }
