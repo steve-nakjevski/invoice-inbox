@@ -24,6 +24,8 @@ public static class InvoiceEndpoints
         invoices.MapPost("", UploadAsync).WithMetadata(new RequestSizeLimitAttribute(MaxRequestBytes));
         invoices.MapGet("/{id:guid}", DetailAsync);
         invoices.MapGet("/{id:guid}/file", FileAsync);
+        invoices.MapPost("/{id:guid}/retry", RetryAsync);
+        invoices.MapPost("/{id:guid}/enter-by-hand", EnterByHandAsync);
     }
 
     /// <summary>The answer to a file that was not accepted.</summary>
@@ -118,6 +120,48 @@ public static class InvoiceEndpoints
     {
         var invoice = await db.Invoices.Include(i => i.Lines).SingleOrDefaultAsync(i => i.Id == id, ct);
         return invoice is null ? TypedResults.NotFound() : TypedResults.Ok(await invoices.ToDetailAsync(invoice, ct));
+    }
+
+    private static async Task<IResult> RetryAsync(Guid id, AppDbContext db, InvoiceService invoices, CancellationToken ct)
+    {
+        var invoice = await db.Invoices.SingleOrDefaultAsync(i => i.Id == id, ct);
+        if (invoice is null)
+        {
+            return TypedResults.NotFound();
+        }
+
+        if (!invoices.CanRetry(invoice))
+        {
+            return TypedResults.Problem(
+                title: "This invoice cannot be sent again yet.", statusCode: StatusCodes.Status409Conflict);
+        }
+
+        return await UnlessChangedAsync(async () =>
+        {
+            await invoices.RetryAsync(invoice, ct);
+            return TypedResults.Ok(invoices.ToSummary(invoice));
+        });
+    }
+
+    private static async Task<IResult> EnterByHandAsync(Guid id, AppDbContext db, InvoiceService invoices, CancellationToken ct)
+    {
+        var invoice = await db.Invoices.Include(i => i.Lines).SingleOrDefaultAsync(i => i.Id == id, ct);
+        if (invoice is null)
+        {
+            return TypedResults.NotFound();
+        }
+
+        if (invoice.Status != InvoiceStatus.Failed)
+        {
+            return TypedResults.Problem(
+                title: "Only a failed invoice can be typed in by hand.", statusCode: StatusCodes.Status409Conflict);
+        }
+
+        return await UnlessChangedAsync(async () =>
+        {
+            await invoices.EnterByHandAsync(invoice, ct);
+            return TypedResults.Ok(await invoices.ToDetailAsync(invoice, ct));
+        });
     }
 
     // No download name, so the browser shows the PDF instead of saving it, and the sender's file name stays out of the headers.

@@ -24,7 +24,9 @@ builder.Services.AddCookieSignIn();
 builder.Services.AddAuthentication()
     .AddScheme<AuthenticationSchemeOptions, ReaderKeyHandler>(ReaderKeyHandler.SchemeName, null);
 builder.Services.AddSingleton<IFileStore, FileStore>();
-builder.Services.AddSingleton<IInvoiceReader, UnconnectedInvoiceReader>();
+// A redirect is not followed: it would take the shared key to another address, and could end in a success without the file.
+builder.Services.AddHttpClient<IInvoiceReader, N8nInvoiceReader>()
+    .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
 builder.Services.AddScoped<InvoiceService>();
 
 builder.Services.AddProblemDetails();

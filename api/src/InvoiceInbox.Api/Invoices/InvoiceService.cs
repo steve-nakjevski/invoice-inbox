@@ -84,7 +84,8 @@ public sealed class InvoiceService(
         try
         {
             db.Invoices.Add(invoice);
-            await db.SaveChangesAsync(ct);
+            // The file is written, so a caller that goes away no longer stops the invoice from being kept.
+            await db.SaveChangesAsync(CancellationToken.None);
         }
         catch
         {
@@ -146,30 +147,67 @@ public sealed class InvoiceService(
     }
 
     /// <summary>
-    /// Sends the stored file to the reader and marks the invoice as failed when that is not possible.
-    /// If someone else changed the invoice in the meantime, it is left as they saved it and read again.
+    /// Sends the stored file to the reader and marks the invoice as failed when that is not possible, also when the
+    /// caller goes away before it is done. If someone else changed the invoice in the meantime, it is left as they
+    /// saved it and read again.
     /// </summary>
     public async Task SendToReaderAsync(Invoice invoice, CancellationToken ct)
     {
-        await using (var pdf = files.OpenRead(invoice.StoredFileName))
+        try
         {
+            await using var pdf = files.OpenRead(invoice.StoredFileName);
             if (await reader.SendAsync(invoice.Id, invoice.OriginalFileName, pdf, ct))
             {
                 return;
             }
         }
+        catch (Exception) when (ct.IsCancellationRequested)
+        {
+            await MarkUnreachableAsync(invoice);
+            throw;
+        }
 
+        await MarkUnreachableAsync(invoice);
+    }
+
+    // Not cancellable: an invoice left as processing would look as if the reader had it.
+    private async Task MarkUnreachableAsync(Invoice invoice)
+    {
         invoice.Status = InvoiceStatus.Failed;
         invoice.FailureReason = ReaderUnreachable;
         invoice.UpdatedAt = timeProvider.GetUtcNow().UtcDateTime;
         try
         {
-            await db.SaveChangesAsync(ct);
+            await db.SaveChangesAsync(CancellationToken.None);
         }
         catch (DbUpdateConcurrencyException)
         {
-            await db.Entry(invoice).ReloadAsync(ct);
+            await db.Entry(invoice).ReloadAsync(CancellationToken.None);
         }
+    }
+
+    /// <summary>Sends the file of a failed or stuck invoice to the reader again.</summary>
+    /// <param name="invoice">An invoice that <see cref="CanRetry"/> allows.</param>
+    public async Task RetryAsync(Invoice invoice, CancellationToken ct)
+    {
+        var now = timeProvider.GetUtcNow().UtcDateTime;
+        invoice.Status = InvoiceStatus.Processing;
+        invoice.FailureReason = null;
+        invoice.ProcessingStartedAt = now;
+        invoice.UpdatedAt = now;
+        // Saved before sending, so that of two retries at the same moment only one sends.
+        await db.SaveChangesAsync(CancellationToken.None);
+        await SendToReaderAsync(invoice, ct);
+    }
+
+    /// <summary>Opens a failed invoice for review with empty fields, to be filled in from the PDF.</summary>
+    public async Task EnterByHandAsync(Invoice invoice, CancellationToken ct)
+    {
+        invoice.Status = InvoiceStatus.NeedsReview;
+        invoice.FailureReason = null;
+        invoice.EnteredByHand = true;
+        invoice.UpdatedAt = timeProvider.GetUtcNow().UtcDateTime;
+        await db.SaveChangesAsync(ct);
     }
 
     /// <summary>Looks at the other invoices from the same supplier.</summary>
@@ -258,7 +296,7 @@ public sealed class InvoiceService(
             invoice.EnteredByHand);
     }
 
-    private bool CanRetry(Invoice invoice) =>
+    public bool CanRetry(Invoice invoice) =>
         invoice.Status == InvoiceStatus.Failed
         || (invoice.Status == InvoiceStatus.Processing
             && timeProvider.GetUtcNow().UtcDateTime - invoice.ProcessingStartedAt > TimeSpan.FromMinutes(ingest.Value.StaleAfterMinutes));
