@@ -7,12 +7,14 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace InvoiceInbox.Api.Tests;
 
 public class RetryTests(ApiFactory factory)
 {
     private const string Unreachable = "Could not reach the invoice reader.";
+    private const string Unopenable = "The stored PDF could not be opened.";
     private const string CannotRetry = "This invoice cannot be sent again yet.";
     private const string OnlyFailed = "Only a failed invoice can be typed in by hand.";
 
@@ -287,6 +289,75 @@ public class RetryTests(ApiFactory factory)
         Assert.Single(Directory.GetFiles(factory.StorageFolder));
     }
 
+    [Fact]
+    public async Task Retry_WhenTheStoredPdfIsMissing_LeavesTheInvoiceFailed_AndItCanBeTypedIn()
+    {
+        using var client = await SignedInAfterResetAsync();
+        var id = await NewFailedAsync();
+        File.Delete(Assert.Single(Directory.GetFiles(factory.StorageFolder)));
+
+        using var response = await RetryAsync(client, id);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var invoice = await ReadAsync<InvoiceSummaryDto>(response);
+        Assert.Equal(InvoiceStatus.Failed, invoice.Status);
+        Assert.Equal(Unopenable, invoice.FailureReason);
+        Assert.True(invoice.CanRetry);
+        var stored = await factory.StoredAsync(id);
+        Assert.Equal(InvoiceStatus.Failed, stored.Status);
+        Assert.Equal(Unopenable, stored.FailureReason);
+        Assert.Empty(factory.Reader.Sent);
+
+        using var entered = await EnterByHandAsync(client, id);
+        Assert.Equal(HttpStatusCode.OK, entered.StatusCode);
+        Assert.Equal(InvoiceStatus.NeedsReview, (await factory.StoredAsync(id)).Status);
+    }
+
+    [Fact]
+    public async Task Upload_WhenTheStoredPdfCannotBeOpened_LeavesTheInvoiceFailed_NotProcessing()
+    {
+        await factory.ResetAsync();
+        var log = new ListLogger();
+        await using var host = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+        {
+            services.AddSingleton<ILoggerProvider>(log);
+            services.AddSingleton<IFileStore>(new UnopenableFiles(factory.Services.GetRequiredService<IFileStore>()));
+        }));
+        using var client = await ApiFactory.SignedInClientAsync(host);
+
+        using var response = await UploadAsync(client);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var invoice = await ReadAsync<InvoiceSummaryDto>(response);
+        Assert.Equal(InvoiceStatus.Failed, invoice.Status);
+        Assert.Equal(Unopenable, invoice.FailureReason);
+        Assert.Equal(Unopenable, (await factory.StoredAsync(invoice.Id)).FailureReason);
+        Assert.Empty(factory.Reader.Sent);
+        Assert.Equal(invoice.Id, Assert.Single(log.ValuesNamed("InvoiceId")));
+        Assert.Equal(nameof(UnauthorizedAccessException), Assert.Single(log.ValuesNamed("Reason")));
+    }
+
+    [Fact]
+    public async Task Upload_WhenTheReaderThrows_LeavesTheInvoiceFailed_AndLogsOnlyTheKindOfError()
+    {
+        await factory.ResetAsync();
+        factory.Reader.WhileSending = _ => throw new InvalidOperationException("Something secret.");
+        var log = new ListLogger();
+        await using var host = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(
+            services => services.AddSingleton<ILoggerProvider>(log)));
+        using var client = await ApiFactory.SignedInClientAsync(host);
+
+        using var response = await UploadAsync(client);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var invoice = await ReadAsync<InvoiceSummaryDto>(response);
+        Assert.Equal(InvoiceStatus.Failed, invoice.Status);
+        Assert.Equal(Unreachable, invoice.FailureReason);
+        Assert.Equal(Unreachable, (await factory.StoredAsync(invoice.Id)).FailureReason);
+        Assert.Equal(invoice.Id, Assert.Single(log.ValuesNamed("InvoiceId")));
+        Assert.Equal(nameof(InvalidOperationException), Assert.Single(log.ValuesNamed("Reason")));
+    }
+
     private Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program> WithInterceptor(IInterceptor interceptor) =>
         factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(
             services => services.ConfigureDbContext<AppDbContext>(options => options.AddInterceptors(interceptor))));
@@ -307,6 +378,12 @@ public class RetryTests(ApiFactory factory)
         return id;
     }
 
+    private static async Task<HttpResponseMessage> UploadAsync(HttpClient client)
+    {
+        using var form = new MultipartFormDataContent { { new ByteArrayContent(ApiFactory.TinyPdf()), "file", "invoice.pdf" } };
+        return await client.PostAsync("/api/invoices", form, Cancellation);
+    }
+
     private static Task<HttpResponseMessage> RetryAsync(HttpClient client, Guid id) =>
         client.PostAsync($"/api/invoices/{id}/retry", null, Cancellation);
 
@@ -323,6 +400,16 @@ public class RetryTests(ApiFactory factory)
     }
 
     private sealed record Created(Guid InvoiceId);
+
+    /// <summary>Stores files as usual, but none of them can be opened again.</summary>
+    private sealed class UnopenableFiles(IFileStore files) : IFileStore
+    {
+        public Task<string> SaveAsync(Stream content, CancellationToken ct) => files.SaveAsync(content, ct);
+
+        public Stream OpenRead(string storedName) => throw new UnauthorizedAccessException("No access to the file.");
+
+        public void Delete(string storedName) => files.Delete(storedName);
+    }
 
     /// <summary>The caller goes away at the moment the invoice is being saved.</summary>
     private sealed class CancelWhileSaving(CancellationTokenSource caller) : SaveChangesInterceptor

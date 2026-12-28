@@ -47,9 +47,11 @@ public sealed class InvoiceService(
     IInvoiceReader reader,
     IOptions<StorageOptions> storage,
     IOptions<IngestOptions> ingest,
-    TimeProvider timeProvider)
+    TimeProvider timeProvider,
+    ILogger<InvoiceService> logger)
 {
     private const string ReaderUnreachable = "Could not reach the invoice reader.";
+    private const string PdfUnopenable = "The stored PDF could not be opened.";
 
     /// <summary>Stores the file and a new invoice for it, still to be sent to the reader.</summary>
     /// <param name="pdf">A stream that can seek, such as that of an uploaded file.</param>
@@ -147,34 +149,43 @@ public sealed class InvoiceService(
     }
 
     /// <summary>
-    /// Sends the stored file to the reader and marks the invoice as failed when that is not possible, also when the
-    /// caller goes away before it is done. If someone else changed the invoice in the meantime, it is left as they
-    /// saved it and read again.
+    /// Sends the stored file to the reader and marks the invoice as failed when that is not possible, whatever goes
+    /// wrong. Only the caller's own cancellation is passed on, after the invoice is saved. If someone else changed the
+    /// invoice in the meantime, it is left as they saved it and read again.
     /// </summary>
     public async Task SendToReaderAsync(Invoice invoice, CancellationToken ct)
     {
+        // Why the invoice failed, if it does: it depends on how far the hand-over got.
+        var reason = PdfUnopenable;
         try
         {
             await using var pdf = files.OpenRead(invoice.StoredFileName);
+            reason = ReaderUnreachable;
             if (await reader.SendAsync(invoice.Id, invoice.OriginalFileName, pdf, ct))
             {
                 return;
             }
         }
-        catch (Exception) when (ct.IsCancellationRequested)
+        catch (Exception error) when (!ct.IsCancellationRequested)
         {
-            await MarkUnreachableAsync(invoice);
+            // Only the kind of error: its message could hold a path, the address or the key.
+            logger.LogWarning(
+                "Invoice {InvoiceId} could not be handed to the reader: {Reason}.", invoice.Id, error.GetType().Name);
+        }
+        catch (Exception)
+        {
+            await MarkFailedAsync(invoice, ReaderUnreachable);
             throw;
         }
 
-        await MarkUnreachableAsync(invoice);
+        await MarkFailedAsync(invoice, reason);
     }
 
     // Not cancellable: an invoice left as processing would look as if the reader had it.
-    private async Task MarkUnreachableAsync(Invoice invoice)
+    private async Task MarkFailedAsync(Invoice invoice, string reason)
     {
         invoice.Status = InvoiceStatus.Failed;
-        invoice.FailureReason = ReaderUnreachable;
+        invoice.FailureReason = reason;
         invoice.UpdatedAt = timeProvider.GetUtcNow().UtcDateTime;
         try
         {
