@@ -111,13 +111,19 @@ export class SignIn {
     this.running.set(true);
     this.message.set('');
     const { email, password } = this.form.getRawValue();
-    const result = await this.session.signIn(email, password);
 
-    if (result === 'ok') {
-      await this.router.navigateByUrl('/invoices');
-    } else {
-      this.message.set(messages[result]);
+    try {
+      const result = await this.session.signIn(email, password);
+
+      if (result === 'ok') {
+        await this.router.navigateByUrl('/invoices');
+      } else {
+        this.message.set(messages[result]);
+      }
+    } catch {
+      this.message.set(messages.error);
+    } finally {
+      this.running.set(false);
     }
-    this.running.set(false);
   }
 }

@@ -77,12 +77,12 @@ test('reports each problem as "path: reason" without the value', () => {
 });
 
 // Runs the script in a throwaway repository: stages `staged`, then lets `change` alter the disk.
-function runOnStaged(staged, change) {
+function runOnStaged(staged, change = () => {}, name = 'my notes é.md') {
     const folder = mkdtempSync(join(tmpdir(), 'check repo '));
     // Inside a git hook these variables would point git at the real repository.
     const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')));
     const options = { cwd: folder, env, encoding: 'utf8' };
-    const file = join(folder, 'my notes é.md');
+    const file = join(folder, name);
 
     try {
         execFileSync('git', ['init', '--quiet'], options);
@@ -116,6 +116,43 @@ test('checks the staged content when the file was deleted from disk', () => {
 
 test('ignores changes that are not staged', () => {
     const result = runOnStaged('clean', (file) => writeFileSync(file, badText));
+
+    assert.equal(result.stdout, '');
+    assert.equal(result.status, 0);
+});
+
+const utf16le = (text) => Buffer.from('\ufeff' + text, 'utf16le');
+
+test('checks a UTF-16 file (little-endian, as Windows PowerShell writes it)', () => {
+    const result = runOnStaged(utf16le(badText));
+
+    assert.equal(result.stdout, expectedReport);
+    assert.equal(result.status, 1);
+});
+
+test('checks a UTF-16 file (big-endian)', () => {
+    const result = runOnStaged(utf16le(badText).swap16());
+
+    assert.equal(result.stdout, expectedReport);
+    assert.equal(result.status, 1);
+});
+
+test('allows a clean UTF-16 file', () => {
+    const result = runOnStaged(utf16le('clean'));
+
+    assert.equal(result.stdout, '');
+    assert.equal(result.status, 0);
+});
+
+test('flags a file that is not plain text', () => {
+    const result = runOnStaged(Buffer.from('a\0b'));
+
+    assert.equal(result.stdout, 'my notes é.md: not plain text, cannot be checked\n');
+    assert.equal(result.status, 1);
+});
+
+test('skips known binary file types', () => {
+    const result = runOnStaged(Buffer.from('a\0b'), undefined, 'logo.png');
 
     assert.equal(result.stdout, '');
     assert.equal(result.status, 0);

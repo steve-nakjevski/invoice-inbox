@@ -1,4 +1,4 @@
-// Checks that no secret, private address or personal detail is about to be published.
+// Checks tracked files for the common ways a secret, private address or e-mail address gets published.
 // Run it from anywhere inside the repository: node tools/check-repo.mjs
 import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
@@ -33,6 +33,9 @@ function workflowProblems(text) {
 function fileProblems({ path, text }) {
     const problems = [];
 
+    if (text.includes('\0')) {
+        problems.push('not plain text, cannot be checked');
+    }
     if (environmentFile.test(path) && !environmentTemplate.test(path)) {
         problems.push('environment file must not be committed');
     }
@@ -55,6 +58,13 @@ function fileProblems({ path, text }) {
 /** @param {{path: string, text: string}[]} files @returns {string[]} */
 export function findProblems(files) {
     return files.flatMap(fileProblems);
+}
+
+// Windows PowerShell writes UTF-16 by default, which starts with a byte order mark.
+function decode(content) {
+    const mark = content.toString('hex', 0, 2);
+    const encoding = { fffe: 'utf-16le', feff: 'utf-16be' }[mark] ?? 'utf-8';
+    return new TextDecoder(encoding).decode(content);
 }
 
 // Reads what git would commit (the index), not the files on disk, which may differ.
@@ -89,7 +99,7 @@ function readTrackedFiles() {
         if (type !== 'blob') {
             throw new Error(`Cannot read ${path} (${object}) from the index.`);
         }
-        const text = output.toString('utf8', position, position + Number(size));
+        const text = decode(output.subarray(position, position + Number(size)));
         position += Number(size) + 1;
         return { path, text };
     });

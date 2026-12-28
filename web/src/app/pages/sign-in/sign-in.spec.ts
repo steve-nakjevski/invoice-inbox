@@ -62,6 +62,13 @@ describe('SignIn', () => {
     expect(message()).toBe('Sign-in did not work. Please try again.');
   });
 
+  it('shows the general message and enables the button again when signIn fails', async () => {
+    signIn.mockRejectedValue(new Error('No answer'));
+    await submit();
+    expect(message()).toBe('Sign-in did not work. Please try again.');
+    expect(button().disabled).toBe(false);
+  });
+
   it('goes to /invoices after "ok"', async () => {
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
     signIn.mockResolvedValue('ok');
