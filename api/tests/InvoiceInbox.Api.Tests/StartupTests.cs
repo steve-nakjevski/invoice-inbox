@@ -43,6 +43,14 @@ public class StartupTests(ApiFactory factory)
         AssertStartFailsNaming("Ingest:AppUrlForReader", "http://x:8080/some/path");
     }
 
+    // The largest value would pass the start and then break every use of the reader.
+    [Theory]
+    [InlineData("0")]
+    [InlineData("121")]
+    [InlineData("3000000")]
+    public void Start_WithATimeoutOutsideItsRange_FailsNamingTheSetting(string seconds) =>
+        AssertStartFailsNaming("Ingest:TimeoutSeconds", seconds);
+
     private void AssertStartFailsNaming(string setting, string invalidValue)
     {
         using var misconfigured = factory.WithWebHostBuilder(builder =>

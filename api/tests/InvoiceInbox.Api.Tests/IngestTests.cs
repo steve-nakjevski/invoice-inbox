@@ -82,7 +82,9 @@ public class IngestTests(ApiFactory factory)
     public async Task Answer_Refusal_MovesTheInvoiceToFailed_WithTheReason_AndKeepsThePdf()
     {
         var id = await NewProcessingAfterResetAsync();
-        using var reader = factory.ReaderClient();
+        // The warning is expected here, so keep it out of the test output.
+        await using var host = factory.HostWith(("Logging:Console:LogLevel:InvoiceInbox.Api.Ingest", "None"));
+        using var reader = ApiFactory.ReaderClient(host);
 
         using var response = await reader.PostAnswerAsync(id, TestInvoices.Answer("refusal.json"));
 
@@ -93,6 +95,53 @@ public class IngestTests(ApiFactory factory)
         Assert.Empty(detail.Lines);
         using var client = await factory.SignedInClientAsync();
         Assert.Equal(ApiFactory.TinyPdf(), await client.GetByteArrayAsync($"/api/invoices/{id}/file", Cancellation));
+    }
+
+    [Fact]
+    public async Task Answer_NotUnderstood_LogsOneWarning_WithTheInvoiceAndTheReason_ButNotTheContent()
+    {
+        var id = await NewProcessingAfterResetAsync();
+        var log = new ListLogger();
+        await using var host = factory
+            // The warning is expected here, so keep it out of the test output.
+            .HostWith(("Logging:Console:LogLevel:InvoiceInbox.Api.Ingest", "None"))
+            .WithWebHostBuilder(builder => builder.ConfigureTestServices(
+                services => services.AddSingleton<ILoggerProvider>(log)));
+        using var reader = ApiFactory.ReaderClient(host);
+
+        using var response = await reader.PostAnswerAsync(id, """{"content":"Blue Harbor Supplies"}""");
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        const string reason = "The reader's answer could not be understood.";
+        Assert.Equal(reason, (await factory.StoredAsync(id)).FailureReason);
+        var warning = Assert.Single(log.Entries, entry => entry.Level >= LogLevel.Warning);
+        Assert.Equal(LogLevel.Warning, warning.Level);
+        Assert.Null(warning.Exception);
+        Assert.Contains(id.ToString(), warning.Text, StringComparison.Ordinal);
+        Assert.Contains(reason, warning.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain(log.Entries, entry => entry.Text.Contains("Blue Harbor", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Answer_WithLongTextsAndAnExactUnitPrice_KeepsThePrice_AndLeavesTheTextsEmpty()
+    {
+        await factory.ResetAsync();
+
+        var id = await factory.NewInReviewAsync(edit: fields =>
+        {
+            fields["invoiceNumber"] = new string('1', 101);
+            fields["lineItems"]![0]!["description"] = new string('a', 501);
+            fields["lineItems"]![0]!["unitPrice"] = 24.1234m;
+        });
+
+        var stored = await factory.StoredAsync(id);
+        Assert.Equal(InvoiceStatus.NeedsReview, stored.Status);
+        Assert.Null(stored.InvoiceNumber);
+        Assert.Null(stored.InvoiceNumberKey);
+        Assert.Null(stored.Lines[0].Description);
+        Assert.Equal(24.1234m, stored.Lines[0].UnitPrice);
+        Assert.Equal(245m, stored.Lines[0].Amount);
+        Assert.Equal("Delivery", stored.Lines[1].Description);
     }
 
     [Fact]

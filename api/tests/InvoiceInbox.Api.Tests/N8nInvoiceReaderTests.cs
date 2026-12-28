@@ -1,6 +1,7 @@
 using System.Net;
 using InvoiceInbox.Api.Ingest;
 using InvoiceInbox.Api.Settings;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -127,9 +128,27 @@ public class N8nInvoiceReaderTests(ApiFactory factory)
         await SendAsync(Reader(handler, logger: new Logger<N8nInvoiceReader>(loggers)));
 
         Assert.Equal(Id, Assert.Single(log.ValuesNamed("InvoiceId")));
-        var logged = string.Join(' ', log.ValuesNamed("InvoiceId").Concat(log.ValuesNamed("Reason")));
-        Assert.DoesNotContain(Key, logged);
-        Assert.DoesNotContain("n8n.test", logged);
+        var entry = Assert.Single(log.Entries);
+        Assert.Null(entry.Exception);
+        Assert.DoesNotContain(Key, entry.Text);
+        Assert.DoesNotContain("n8n.test", entry.Text);
+    }
+
+    // At the level Information, which is the default as deployed, the framework writes the address of every request.
+    [Fact]
+    public void TheAddressOfTheReader_IsNotLoggedByTheHttpClient()
+    {
+        using var log = new ListLogger();
+        using var host = factory
+            // The start of the host is of no interest here, so keep it out of the test output.
+            .HostWith(("Logging:LogLevel:Default", "Information"), ("Logging:Console:LogLevel:Default", "None"))
+            .WithWebHostBuilder(builder => builder.ConfigureTestServices(
+                services => services.AddSingleton<ILoggerProvider>(log)));
+        var logger = host.Services.GetRequiredService<ILoggerFactory>()
+            .CreateLogger($"System.Net.Http.HttpClient.{nameof(IInvoiceReader)}.ClientHandler");
+
+        Assert.False(logger.IsEnabled(LogLevel.Information));
+        Assert.True(logger.IsEnabled(LogLevel.Warning));
     }
 
     // A redirect would take the key to another address, and a followed one could end in a 200 without the file.

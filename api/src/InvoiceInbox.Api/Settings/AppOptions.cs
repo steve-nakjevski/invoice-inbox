@@ -39,7 +39,7 @@ public sealed class IngestOptions
     [HttpAddress(AllowPath = false, ErrorMessage = "Set Ingest:AppUrlForReader (APP_URL_FOR_N8N in .env). It must be a full http or https address without a path.")]
     public string AppUrlForReader { get; set; } = "";
 
-    [Range(1, int.MaxValue, ErrorMessage = "Set Ingest:TimeoutSeconds. It must be 1 or more.")]
+    [Range(1, 120, ErrorMessage = "Set Ingest:TimeoutSeconds. It must be between 1 and 120.")]
     public int TimeoutSeconds { get; set; }
 
     [Range(1, int.MaxValue, ErrorMessage = "Set Ingest:StaleAfterMinutes. It must be 1 or more.")]

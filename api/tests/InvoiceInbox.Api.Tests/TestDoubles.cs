@@ -44,10 +44,16 @@ internal sealed class SaveTogether(int count) : SaveChangesInterceptor
     }
 }
 
-/// <summary>Keeps the named values of everything that is logged.</summary>
+/// <summary>What was logged: the text as it would be written, and the exception that came with it.</summary>
+internal sealed record LogEntry(LogLevel Level, string Text, Exception? Exception);
+
+/// <summary>Keeps everything that is logged, with its named values.</summary>
 internal sealed class ListLogger : ILoggerProvider, ILogger
 {
     private readonly ConcurrentQueue<KeyValuePair<string, object?>> _values = new();
+    private readonly ConcurrentQueue<LogEntry> _entries = new();
+
+    public IEnumerable<LogEntry> Entries => _entries;
 
     public IEnumerable<object?> ValuesNamed(string name) => _values.Where(v => v.Key == name).Select(v => v.Value);
 
@@ -60,6 +66,7 @@ internal sealed class ListLogger : ILoggerProvider, ILogger
     public void Log<TState>(
         LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
     {
+        _entries.Enqueue(new LogEntry(logLevel, formatter(state, exception), exception));
         if (state is IEnumerable<KeyValuePair<string, object?>> values)
         {
             foreach (var value in values)

@@ -71,9 +71,16 @@ public static class IngestEndpoints
         return await InvoiceEndpoints.UnlessChangedAsync(async () =>
         {
             await invoices.ApplyAnswerAsync(invoice, answer, ct);
+            var logger = loggers.CreateLogger(typeof(IngestEndpoints));
+            if (answer is AiReadResult.Failed(var reason))
+            {
+                // The reason is one of our own texts, never a part of the answer.
+                logger.LogWarning("The reader's answer for invoice {InvoiceId} gave no fields: {Reason}", id, reason);
+            }
+
             if (options.Value.CaptureFolder is { Length: > 0 } folder)
             {
-                await CaptureAsync(folder, id, body, loggers.CreateLogger(typeof(IngestEndpoints)));
+                await CaptureAsync(folder, id, body, logger);
             }
 
             return TypedResults.NoContent();
