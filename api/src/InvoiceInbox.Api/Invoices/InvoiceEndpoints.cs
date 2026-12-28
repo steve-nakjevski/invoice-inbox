@@ -22,6 +22,7 @@ public static class InvoiceEndpoints
         var invoices = routes.MapSignedInGroup("/api/invoices");
         invoices.MapGet("", ListAsync);
         invoices.MapPost("", UploadAsync).WithMetadata(new RequestSizeLimitAttribute(MaxRequestBytes));
+        invoices.MapGet("/export.csv", ExportAsync);
         invoices.MapGet("/{id:guid}", DetailAsync);
         invoices.MapGet("/{id:guid}/file", FileAsync);
         invoices.MapPost("/{id:guid}/retry", RetryAsync);
@@ -117,6 +118,17 @@ public static class InvoiceEndpoints
 
         await invoices.SendToReaderAsync(invoice, ct);
         return TypedResults.Created($"/api/invoices/{invoice.Id}", invoices.ToSummary(invoice));
+    }
+
+    private static async Task<IResult> ExportAsync(AppDbContext db, CancellationToken ct)
+    {
+        // The id keeps invoices approved at the same moment in the same order from one download to the next.
+        var approved = await db.Invoices.AsNoTracking()
+            .Where(i => i.Status == InvoiceStatus.Approved)
+            .OrderBy(i => i.DecidedAt)
+            .ThenBy(i => i.Id)
+            .ToListAsync(ct);
+        return TypedResults.File(Csv.Export(approved), "text/csv; charset=utf-8", "approved-invoices.csv");
     }
 
     private static async Task<IResult> DetailAsync(Guid id, AppDbContext db, InvoiceService invoices, CancellationToken ct)

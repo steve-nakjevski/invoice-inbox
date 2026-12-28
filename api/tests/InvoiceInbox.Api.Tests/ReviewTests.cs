@@ -560,6 +560,7 @@ public class ReviewTests(ApiFactory factory)
     [Theory]
     [InlineData("GET", "")]
     [InlineData("POST", "")]
+    [InlineData("GET", "/export.csv")]
     [InlineData("GET", "/{id}")]
     [InlineData("GET", "/{id}/file")]
     [InlineData("POST", "/{id}/retry")]
