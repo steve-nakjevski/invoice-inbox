@@ -44,7 +44,8 @@ public static partial class Csv
     /// A text as one cell. An apostrophe keeps a spreadsheet from running the text as a formula. It goes before a
     /// formula character at the start, and also before one that follows a semicolon, a tab or a line break: some
     /// spreadsheets split the file there (usual where the decimal sign is a comma), and the rest of the text would
-    /// start a cell of its own.
+    /// start a cell of its own. A quote before the formula character is no protection: it can be read as quoting
+    /// that cell.
     /// </summary>
     public static string Cell(string? value)
     {
@@ -60,8 +61,8 @@ public static partial class Csv
     }
 
     // The places for an apostrophe: before a tab or carriage return that starts the value, and before = + - @ or a
-    // full-width form of them that comes first in the value or after ; tab or a line break, spaces aside.
-    [GeneratedRegex(@"^(?=[\t\r])|(?<=(^|[;\t\r\n]) *)(?=[=+\-@\uFF1D\uFF0B\uFF0D\uFF20])")]
+    // full-width form of them that comes first in the value or after ; tab or a line break, spaces and quotes aside.
+    [GeneratedRegex(@"^(?=[\t\r])|(?<=(^|[;\t\r\n])[ ""]*)(?=[=+\-@\uFF1D\uFF0B\uFF0D\uFF20])")]
     private static partial Regex FormulaStart();
 
     private static string? Date(DateOnly? date) => date?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
