@@ -95,6 +95,56 @@ public sealed class InvoiceService(
         return new CreateResult(CreateOutcome.Created, invoice);
     }
 
+    /// <summary>Does the same for a file posted in a form. A form without the file is answered like a wrong file.</summary>
+    public async Task<CreateResult> CreateFromFormAsync(IFormFile? file, InvoiceSource source, CancellationToken ct)
+    {
+        if (file is null)
+        {
+            return new CreateResult(CreateOutcome.NotAPdf);
+        }
+
+        await using var pdf = file.OpenReadStream();
+        return await CreateAsync(pdf, file.FileName, source, ct);
+    }
+
+    /// <summary>Stores what the reader made of the file: the fields to review, or why there are none.</summary>
+    /// <param name="invoice">An invoice waiting for its answer, loaded together with its lines.</param>
+    public async Task ApplyAnswerAsync(Invoice invoice, AiReadResult answer, CancellationToken ct)
+    {
+        switch (answer)
+        {
+            case AiReadResult.Read(var fields):
+                invoice.SupplierName = fields.SupplierName;
+                invoice.SupplierKey = Keys.Normalize(fields.SupplierName);
+                invoice.InvoiceNumber = fields.InvoiceNumber;
+                invoice.InvoiceNumberKey = Keys.Normalize(fields.InvoiceNumber);
+                invoice.InvoiceDate = fields.InvoiceDate;
+                invoice.DueDate = fields.DueDate;
+                invoice.Currency = fields.Currency;
+                invoice.Subtotal = fields.Subtotal;
+                invoice.Tax = fields.Tax;
+                invoice.Total = fields.Total;
+                invoice.Lines.AddRange(fields.Lines.Select((line, position) => new InvoiceLine
+                {
+                    Position = position,
+                    Description = line.Description,
+                    Quantity = line.Quantity,
+                    UnitPrice = line.UnitPrice,
+                    Amount = line.Amount,
+                }));
+                invoice.Status = InvoiceStatus.NeedsReview;
+                invoice.FailureReason = null;
+                break;
+            case AiReadResult.Failed(var reason):
+                invoice.Status = InvoiceStatus.Failed;
+                invoice.FailureReason = reason;
+                break;
+        }
+
+        invoice.UpdatedAt = timeProvider.GetUtcNow().UtcDateTime;
+        await db.SaveChangesAsync(ct);
+    }
+
     /// <summary>
     /// Sends the stored file to the reader and marks the invoice as failed when that is not possible.
     /// If someone else changed the invoice in the meantime, it is left as they saved it and read again.

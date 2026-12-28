@@ -1,0 +1,65 @@
+using System.Net;
+using System.Text;
+using System.Text.Json.Nodes;
+using InvoiceInbox.Api.Data;
+using InvoiceInbox.Api.Invoices;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace InvoiceInbox.Api.Tests;
+
+/// <summary>Makes invoices in the states that tests start from.</summary>
+public static class TestInvoices
+{
+    private static CancellationToken Cancellation => TestContext.Current.CancellationToken;
+
+    /// <summary>A saved answer of the AI, with its invoice fields changed when asked.</summary>
+    public static string Answer(string file, Action<JsonObject>? edit = null)
+    {
+        var json = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "AiAnswers", file));
+        if (edit is null)
+        {
+            return json;
+        }
+
+        var answer = JsonNode.Parse(json)!;
+        var text = answer["content"]!.AsArray().Last(block => (string?)block!["type"] == "text")!;
+        var fields = JsonNode.Parse((string)text["text"]!)!.AsObject();
+        edit(fields);
+        text["text"] = fields.ToJsonString();
+        return answer.ToJsonString();
+    }
+
+    public static Task<HttpResponseMessage> PostAnswerAsync(this HttpClient reader, Guid id, string answer) =>
+        reader.PostAsync($"/api/ingest/{id}/answer", new StringContent(answer, Encoding.UTF8, "application/json"), Cancellation);
+
+    /// <summary>A new invoice that waits for the reader's answer.</summary>
+    public static async Task<Guid> NewProcessingAsync(this ApiFactory factory)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var result = await scope.ServiceProvider.GetRequiredService<InvoiceService>().CreateAsync(
+            new MemoryStream(ApiFactory.TinyPdf()), "invoice.pdf", InvoiceSource.Upload, Cancellation);
+        return result.Invoice!.Id;
+    }
+
+    /// <summary>A new invoice whose answer has arrived and that waits for review.</summary>
+    public static async Task<Guid> NewInReviewAsync(
+        this ApiFactory factory, string file = "clean.json", Action<JsonObject>? edit = null)
+    {
+        var id = await factory.NewProcessingAsync();
+        using var reader = factory.ReaderClient();
+        using var response = await reader.PostAnswerAsync(id, Answer(file, edit));
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        return id;
+    }
+
+    /// <summary>The invoice as the database has it, with its lines in order.</summary>
+    public static async Task<Invoice> StoredAsync(this ApiFactory factory, Guid id)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<AppDbContext>().Invoices
+            .AsNoTracking()
+            .Include(i => i.Lines.OrderBy(l => l.Position))
+            .SingleAsync(i => i.Id == id, Cancellation);
+    }
+}

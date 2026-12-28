@@ -15,7 +15,7 @@ public static class InvoiceEndpoints
     private const int ListLength = 200;
 
     // Stops the server from reading an endless body. The limit the user is told about is Storage:MaxUploadMb.
-    private const long MaxRequestBytes = 16 * 1024 * 1024;
+    public const long MaxRequestBytes = 16 * 1024 * 1024;
 
     public static void MapInvoiceEndpoints(this IEndpointRouteBuilder routes)
     {
@@ -36,6 +36,24 @@ public static class InvoiceEndpoints
             statusCode: StatusCodes.Status413PayloadTooLarge),
         _ => throw new ArgumentOutOfRangeException(nameof(outcome), outcome, "The file was not refused."),
     };
+
+    /// <summary>
+    /// Runs a change that saves an invoice and answers <paramref name="saved"/>. When someone else saved the invoice
+    /// after it was read, nothing is stored and the answer is 409.
+    /// </summary>
+    public static async Task<IResult> UnlessChangedAsync(Func<Task> change, IResult saved)
+    {
+        try
+        {
+            await change();
+            return saved;
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return TypedResults.Problem(
+                title: "The invoice was changed in the meantime.", statusCode: StatusCodes.Status409Conflict);
+        }
+    }
 
     private static async Task<IResult> ListAsync(string? status, AppDbContext db, InvoiceService invoices, CancellationToken ct)
     {
@@ -87,13 +105,7 @@ public static class InvoiceEndpoints
     private static async Task<IResult> UploadAsync(
         IFormFile? file, InvoiceService invoices, IOptions<StorageOptions> storage, CancellationToken ct)
     {
-        if (file is null)
-        {
-            return Refusal(CreateOutcome.NotAPdf, storage.Value.MaxUploadMb);
-        }
-
-        await using var pdf = file.OpenReadStream();
-        var result = await invoices.CreateAsync(pdf, file.FileName, InvoiceSource.Upload, ct);
+        var result = await invoices.CreateFromFormAsync(file, InvoiceSource.Upload, ct);
         if (result.Invoice is not { } invoice)
         {
             return Refusal(result.Outcome, storage.Value.MaxUploadMb);

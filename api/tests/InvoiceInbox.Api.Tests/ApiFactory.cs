@@ -64,6 +64,16 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         return client;
     }
 
+    /// <summary>A client that sends the shared key, as the workflow that reads invoices does.</summary>
+    public HttpClient ReaderClient() => ReaderClient(this);
+
+    public static HttpClient ReaderClient(WebApplicationFactory<Program> host)
+    {
+        var client = host.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Api-Key", SharedKey);
+        return client;
+    }
+
     /// <summary>A second host with other settings. It shares the database, the reader and the clock.</summary>
     public WebApplicationFactory<Program> HostWith(params (string Setting, string Value)[] settings) =>
         WithWebHostBuilder(builder =>
