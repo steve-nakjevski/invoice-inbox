@@ -19,7 +19,13 @@ public sealed class DemoUserSeeder(AppDbContext db, IPasswordHasher<AppUser> has
         }
 
         user.Email = options.Value.Email.Trim();
-        user.PasswordHash = hasher.HashPassword(user, options.Value.Password);
+
+        // A new hash ends all sessions, so an unchanged password keeps the hash it has.
+        if (hasher.VerifyHashedPassword(user, user.PasswordHash, options.Value.Password) != PasswordVerificationResult.Success)
+        {
+            user.PasswordHash = hasher.HashPassword(user, options.Value.Password);
+        }
+
         await db.SaveChangesAsync();
     }
 }

@@ -51,6 +51,7 @@ public class AuthTests(ApiFactory factory)
         var wrongPasswordBody = await ReadProblemAsync(wrongPassword);
 
         await AssertAnsweredLikeAWrongPassword(new { email = "nobody@example.com", password = ApiFactory.DemoPassword });
+        await AssertAnsweredLikeAWrongPassword(new { email = "a\0b", password = ApiFactory.DemoPassword });
         await AssertAnsweredLikeAWrongPassword(new { email = "", password = ApiFactory.DemoPassword });
         await AssertAnsweredLikeAWrongPassword(new { email = ApiFactory.DemoEmail, password = "" });
         await AssertAnsweredLikeAWrongPassword(new { password = ApiFactory.DemoPassword });
@@ -129,6 +130,55 @@ public class AuthTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Start_WithAChangedDemoPassword_EndsOldSessions() =>
+        Assert.Equal(HttpStatusCode.Unauthorized, await MeStatusAfterRestartAsync(("Demo:Password", "test-password-2")));
+
+    [Fact]
+    public async Task Start_WithAChangedDemoEmail_EndsOldSessions() =>
+        Assert.Equal(HttpStatusCode.Unauthorized, await MeStatusAfterRestartAsync(("Demo:Email", "new-demo@example.com")));
+
+    // Also proves that the two hosts share their cookie keys, without which the two tests above would pass for the wrong reason.
+    [Fact]
+    public async Task Start_WithUnchangedSettings_KeepsSessions() =>
+        Assert.Equal(HttpStatusCode.OK, await MeStatusAfterRestartAsync());
+
+    [Fact]
+    public async Task Me_WhenTheUserIsGone_Returns401()
+    {
+        await using var host = HostWith(factory.NewDatabase());
+        var cookie = await SignInForCookieAsync(host);
+        await using (var scope = host.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<AppDbContext>().Users.ExecuteDeleteAsync(Cancellation);
+        }
+
+        Assert.Equal(HttpStatusCode.Unauthorized, await MeStatusAsync(host, cookie));
+    }
+
+    [Fact]
+    public async Task UnexpectedError_Returns500_WithProblemDetailsOnly()
+    {
+        // The error is expected here, so keep its stack trace out of the test output.
+        await using var host = HostWith(
+            factory.NewDatabase(),
+            ("environment", "Production"),
+            ("Logging:LogLevel:Default", "None"),
+            ("Logging:LogLevel:Microsoft.AspNetCore", "None"));
+        using var client = host.CreateClient();
+        await using (var scope = host.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database
+                .ExecuteSqlRawAsync("DROP TABLE \"Users\"", Cancellation);
+        }
+
+        using var login = await LoginAsync(client, ApiFactory.DemoEmail, ApiFactory.DemoPassword);
+
+        Assert.Equal(HttpStatusCode.InternalServerError, login.StatusCode);
+        await ReadProblemAsync(login);
+        Assert.DoesNotContain("Npgsql", await login.Content.ReadAsStringAsync(Cancellation));
+    }
+
+    [Fact]
     public async Task Login_SixthAttemptWithinAMinute_Returns429()
     {
         await using var host = HostWith(factory.NewDatabase(), ("Auth:LoginAttemptsPerMinute", "5"));
@@ -195,6 +245,36 @@ public class AuthTests(ApiFactory factory)
         using var client = host.CreateClient();
         using var response = await LoginAsync(client, email, password);
         return response.StatusCode;
+    }
+
+    /// <summary>Signs in, starts a second host on the same database with the given settings and sends it the old cookie.</summary>
+    private async Task<HttpStatusCode> MeStatusAfterRestartAsync(params (string Setting, string Value)[] settings)
+    {
+        var database = factory.NewDatabase();
+        string cookie;
+        await using (var before = HostWith(database))
+        {
+            cookie = await SignInForCookieAsync(before);
+            Assert.Equal(HttpStatusCode.OK, await MeStatusAsync(before, cookie));
+        }
+
+        await using var after = HostWith(database, settings);
+        return await MeStatusAsync(after, cookie);
+    }
+
+    private static async Task<string> SignInForCookieAsync(WebApplicationFactory<Program> host)
+    {
+        using var client = host.CreateClient();
+        using var login = await LoginAsync(client, ApiFactory.DemoEmail, ApiFactory.DemoPassword);
+        return Assert.Single(login.Headers.GetValues("Set-Cookie")).Split(';')[0];
+    }
+
+    private static async Task<HttpStatusCode> MeStatusAsync(WebApplicationFactory<Program> host, string cookie)
+    {
+        using var client = host.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false });
+        client.DefaultRequestHeaders.Add("Cookie", cookie);
+        using var me = await client.GetAsync("/api/auth/me", Cancellation);
+        return me.StatusCode;
     }
 
     private static async Task<int> CountUsersAsync(WebApplicationFactory<Program> host)

@@ -25,6 +25,12 @@ builder.Services.ConfigureHttpJsonOptions(options =>
 
 var app = builder.Build();
 
+// Unexpected errors are answered with problem details. In development the built-in error page shows the details instead.
+if (!app.Environment.IsDevelopment())
+{
+    app.UseExceptionHandler();
+}
+
 // Gives error answers without a body, such as 401, a problem details body.
 app.UseStatusCodePages();
 app.UseAuthentication();
