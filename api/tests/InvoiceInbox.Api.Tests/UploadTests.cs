@@ -84,6 +84,20 @@ public class UploadTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Upload_WhenTheAnswerArrivesWhileSending_AnswersTheCurrentState()
+    {
+        using var client = await SignedInAfterResetAsync();
+        factory.Reader.WhileSending = factory.AnswerAsync;
+
+        using var response = await UploadAsync(client, ApiFactory.TinyPdf());
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var invoice = await ReadSummaryAsync(response);
+        Assert.Equal(InvoiceStatus.NeedsReview, invoice.Status);
+        Assert.Equal("Blue Harbor Supplies", invoice.SupplierName);
+    }
+
+    [Fact]
     public async Task Upload_FileWithoutPdfHeader_Returns400_AndStoresNothing()
     {
         using var client = await SignedInAfterResetAsync();
@@ -168,6 +182,11 @@ public class UploadTests(ApiFactory factory)
 
         Assert.Contains(response.StatusCode, new[] { HttpStatusCode.BadRequest, HttpStatusCode.Forbidden });
         await AssertNothingStoredAsync(client);
+
+        // The same upload without the header is accepted, so it is the header that got it refused.
+        client.DefaultRequestHeaders.Remove("Sec-Fetch-Site");
+        using var unmarked = await UploadAsync(client, ApiFactory.TinyPdf());
+        Assert.Equal(HttpStatusCode.Created, unmarked.StatusCode);
     }
 
     [Fact]
@@ -225,12 +244,41 @@ public class UploadTests(ApiFactory factory)
         Assert.Equal("application/pdf", response.Content.Headers.ContentType?.ToString());
         Assert.Equal("nosniff", Assert.Single(response.Headers.GetValues("X-Content-Type-Options")));
         Assert.False(response.Content.Headers.Contains("Content-Disposition"));
+        Assert.Equal(new CacheControlHeaderValue { Private = true, NoStore = true }, response.Headers.CacheControl);
         Assert.Equal(ApiFactory.TinyPdf(), await response.Content.ReadAsByteArrayAsync(Cancellation));
 
         using var partRequest = new HttpRequestMessage(HttpMethod.Get, path) { Headers = { Range = new RangeHeaderValue(0, 4) } };
         using var part = await client.SendAsync(partRequest, Cancellation);
         Assert.Equal(HttpStatusCode.PartialContent, part.StatusCode);
         Assert.Equal("%PDF-", await part.Content.ReadAsStringAsync(Cancellation));
+        Assert.Equal(new CacheControlHeaderValue { Private = true, NoStore = true }, part.Headers.CacheControl);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task File_WhenTheStoredPdfIsMissing_Returns404_SayingSo(bool folderIsMissing)
+    {
+        using var client = await SignedInAfterResetAsync();
+        using var upload = await UploadAsync(client, ApiFactory.TinyPdf());
+        var id = (await ReadSummaryAsync(upload)).Id;
+        File.Delete(Assert.Single(Directory.GetFiles(factory.StorageFolder)));
+        try
+        {
+            if (folderIsMissing)
+            {
+                Directory.Delete(factory.StorageFolder);
+            }
+
+            using var response = await client.GetAsync($"/api/invoices/{id}/file", Cancellation);
+
+            await AssertRefusedAsync(response, HttpStatusCode.NotFound, "The stored PDF could not be opened.");
+        }
+        finally
+        {
+            // The other tests use the same folder.
+            Directory.CreateDirectory(factory.StorageFolder);
+        }
     }
 
     [Fact]

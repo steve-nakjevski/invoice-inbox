@@ -47,10 +47,18 @@ public static class TestInvoices
         this ApiFactory factory, string file = "clean.json", Action<JsonObject>? edit = null)
     {
         var id = await factory.NewProcessingAsync();
-        using var reader = factory.ReaderClient();
-        using var response = await reader.PostAnswerAsync(id, Answer(file, edit));
-        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        await factory.AnswerAsync(id, Answer(file, edit));
         return id;
+    }
+
+    /// <summary>Stores the reader's answer "clean.json" for a waiting invoice.</summary>
+    public static Task AnswerAsync(this ApiFactory factory, Guid id) => factory.AnswerAsync(id, Answer("clean.json"));
+
+    private static async Task AnswerAsync(this ApiFactory factory, Guid id, string answer)
+    {
+        using var reader = factory.ReaderClient();
+        using var response = await reader.PostAnswerAsync(id, answer);
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
     }
 
     /// <summary>The invoice as the database has it, with its lines in order.</summary>

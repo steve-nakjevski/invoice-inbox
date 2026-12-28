@@ -70,6 +70,7 @@ public static class InvoiceEndpoints
         var items = await db.Invoices.AsNoTracking()
             .Where(i => i.Status == asked)
             .OrderByDescending(i => i.CreatedAt)
+            .ThenBy(i => i.Id)
             .Take(ListLength)
             .ToListAsync(ct);
         var counts = await db.Invoices
@@ -120,7 +121,7 @@ public static class InvoiceEndpoints
         return TypedResults.Created($"/api/invoices/{invoice.Id}", invoices.ToSummary(invoice));
     }
 
-    private static async Task<IResult> ExportAsync(AppDbContext db, CancellationToken ct)
+    private static async Task<IResult> ExportAsync(AppDbContext db, HttpResponse response, CancellationToken ct)
     {
         // The id keeps invoices approved at the same moment in the same order from one download to the next.
         var approved = await db.Invoices.AsNoTracking()
@@ -128,6 +129,7 @@ public static class InvoiceEndpoints
             .OrderBy(i => i.DecidedAt)
             .ThenBy(i => i.Id)
             .ToListAsync(ct);
+        KeepOutOfCaches(response);
         return TypedResults.File(Csv.Export(approved), "text/csv; charset=utf-8", "approved-invoices.csv");
     }
 
@@ -298,7 +300,7 @@ public static class InvoiceEndpoints
         FieldRules.CleanMoney(fields.Total));
 
     // No download name, so the browser shows the PDF instead of saving it, and the sender's file name stays out of the headers.
-    private static async Task<IResult> FileAsync(Guid id, AppDbContext db, IFileStore files, HttpContext context, CancellationToken ct)
+    private static async Task<IResult> FileAsync(Guid id, AppDbContext db, IFileStore files, HttpResponse response, CancellationToken ct)
     {
         var storedName = await db.Invoices.Where(i => i.Id == id).Select(i => i.StoredFileName).SingleOrDefaultAsync(ct);
         if (storedName is null)
@@ -306,7 +308,18 @@ public static class InvoiceEndpoints
             return TypedResults.NotFound();
         }
 
-        context.Response.Headers.XContentTypeOptions = "nosniff";
-        return TypedResults.File(files.OpenRead(storedName), "application/pdf", enableRangeProcessing: true);
+        KeepOutOfCaches(response);
+        response.Headers.XContentTypeOptions = "nosniff";
+        try
+        {
+            return TypedResults.File(files.OpenRead(storedName), "application/pdf", enableRangeProcessing: true);
+        }
+        catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return TypedResults.Problem(title: InvoiceService.PdfUnopenable, statusCode: StatusCodes.Status404NotFound);
+        }
     }
+
+    // Invoices are for the person who is signed in, and not to be kept by a browser or anything in between.
+    private static void KeepOutOfCaches(HttpResponse response) => response.Headers.CacheControl = "private, no-store";
 }

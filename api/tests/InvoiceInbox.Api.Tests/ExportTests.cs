@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Net;
+using System.Net.Http.Headers;
 using System.Text;
 using InvoiceInbox.Api.Data;
 using InvoiceInbox.Api.Invoices;
@@ -19,8 +20,9 @@ public class ExportTests(ApiFactory factory)
     public async Task Export_ContainsOnlyApprovedInvoices_OneRowEach_UnderTheExactHeader()
     {
         using var client = await SignedInAfterResetAsync();
-        var later = await NewApprovedAsync(client, fields => fields["invoiceNumber"] = "BH-2");
-        var earlier = await NewApprovedAsync(client, fields => fields["invoiceNumber"] = "BH-1");
+        // Neither the order they were made in nor that of their numbers is the order expected.
+        var later = await NewApprovedAsync(client, fields => fields["invoiceNumber"] = "BH-1");
+        var earlier = await NewApprovedAsync(client, fields => fields["invoiceNumber"] = "BH-2");
         await SetDecidedAtAsync(later, new DateTime(2026, 12, 3, 8, 0, 0, DateTimeKind.Utc));
         await SetDecidedAtAsync(earlier, new DateTime(2026, 12, 2, 8, 0, 0, DateTimeKind.Utc));
         await factory.NewInReviewAsync();
@@ -35,12 +37,13 @@ public class ExportTests(ApiFactory factory)
         Assert.Equal("text/csv; charset=utf-8", response.Content.Headers.ContentType?.ToString());
         Assert.Equal("attachment", response.Content.Headers.ContentDisposition?.DispositionType);
         Assert.Equal("approved-invoices.csv", response.Content.Headers.ContentDisposition?.FileName);
+        Assert.Equal(new CacheControlHeaderValue { Private = true, NoStore = true }, response.Headers.CacheControl);
         var bytes = await response.Content.ReadAsByteArrayAsync(Cancellation);
         Assert.Equal(new byte[] { 0xEF, 0xBB, 0xBF }, bytes[..3]);
         Assert.Equal(
             Header
-            + "Blue Harbor Supplies,BH-1,2026-12-01,2026-12-31,EUR,260.00,49.40,309.40,2026-12-02 08:00\r\n"
-            + "Blue Harbor Supplies,BH-2,2026-12-01,2026-12-31,EUR,260.00,49.40,309.40,2026-12-03 08:00\r\n",
+            + "Blue Harbor Supplies,BH-2,2026-12-01,2026-12-31,EUR,260.00,49.40,309.40,2026-12-02 08:00\r\n"
+            + "Blue Harbor Supplies,BH-1,2026-12-01,2026-12-31,EUR,260.00,49.40,309.40,2026-12-03 08:00\r\n",
             Encoding.UTF8.GetString(bytes[3..]));
     }
 

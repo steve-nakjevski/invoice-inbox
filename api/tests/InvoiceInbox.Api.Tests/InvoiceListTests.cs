@@ -52,6 +52,25 @@ public class InvoiceListTests(ApiFactory factory)
         Assert.Equal(201, list.Counts.NeedsReview);
     }
 
+    [Fact]
+    public async Task List_InvoicesFromTheSameMoment_AreOrderedById()
+    {
+        using var client = await SignedInAfterResetAsync();
+        var first = Invoice(InvoiceStatus.NeedsReview);
+        // Stored one by one, from the highest id to the lowest, so that the order they were written in is not the order expected.
+        for (var n = 4; n >= 1; n--)
+        {
+            var invoice = Invoice(InvoiceStatus.NeedsReview);
+            invoice.Id = new Guid(n, 0, 0, new byte[8]);
+            invoice.CreatedAt = first.CreatedAt;
+            await SeedAsync(invoice);
+        }
+
+        var list = await ListAsync(client, "/api/invoices");
+
+        Assert.Equal(Enumerable.Range(1, 4).Select(n => new Guid(n, 0, 0, new byte[8])), list.Items.Select(i => i.Id));
+    }
+
     [Theory]
     [InlineData("bogus")]
     [InlineData("7")]

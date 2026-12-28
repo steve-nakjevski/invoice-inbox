@@ -1,4 +1,3 @@
-using System.Text;
 using InvoiceInbox.Api.Data;
 using InvoiceInbox.Api.Ingest;
 using InvoiceInbox.Api.Settings;
@@ -51,7 +50,7 @@ public sealed class InvoiceService(
     ILogger<InvoiceService> logger)
 {
     private const string ReaderUnreachable = "Could not reach the invoice reader.";
-    private const string PdfUnopenable = "The stored PDF could not be opened.";
+    public const string PdfUnopenable = "The stored PDF could not be opened.";
 
     /// <summary>Stores the file and a new invoice for it, still to be sent to the reader.</summary>
     /// <param name="pdf">A stream that can seek, such as that of an uploaded file.</param>
@@ -176,20 +175,20 @@ public sealed class InvoiceService(
 
     /// <summary>
     /// Sends the stored file to the reader and marks the invoice as failed when that is not possible, whatever goes
-    /// wrong. Only the caller's own cancellation is passed on, after the invoice is saved. If someone else changed the
-    /// invoice in the meantime, it is left as they saved it and read again.
+    /// wrong. Only the caller's own cancellation is passed on, after the invoice is saved. Afterwards the invoice is as
+    /// it is stored: the answer may already have arrived, or someone else may have changed it in the meantime.
     /// </summary>
     public async Task SendToReaderAsync(Invoice invoice, CancellationToken ct)
     {
         // Why the invoice failed, if it does: it depends on how far the hand-over got.
-        var reason = PdfUnopenable;
+        string? reason = PdfUnopenable;
         try
         {
             await using var pdf = files.OpenRead(invoice.StoredFileName);
             reason = ReaderUnreachable;
             if (await reader.SendAsync(invoice.Id, invoice.OriginalFileName, pdf, ct))
             {
-                return;
+                reason = null;
             }
         }
         catch (Exception error) when (!ct.IsCancellationRequested)
@@ -204,7 +203,14 @@ public sealed class InvoiceService(
             throw;
         }
 
-        await MarkFailedAsync(invoice, reason);
+        if (reason is not null)
+        {
+            await MarkFailedAsync(invoice, reason);
+            return;
+        }
+
+        // Outside the try and not cancellable: the reader has the file, so this can no longer make the invoice fail.
+        await db.Entry(invoice).ReloadAsync(CancellationToken.None);
     }
 
     // Not cancellable: an invoice left as processing would look as if the reader had it.

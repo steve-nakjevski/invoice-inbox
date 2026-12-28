@@ -52,6 +52,21 @@ public class RetryTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Retry_WhenTheAnswerArrivesWhileSending_AnswersTheCurrentState()
+    {
+        using var client = await SignedInAfterResetAsync();
+        var id = await NewFailedAsync();
+        factory.Reader.WhileSending = factory.AnswerAsync;
+
+        using var response = await RetryAsync(client, id);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var invoice = await ReadAsync<InvoiceSummaryDto>(response);
+        Assert.Equal(InvoiceStatus.NeedsReview, invoice.Status);
+        Assert.Equal("Blue Harbor Supplies", invoice.SupplierName);
+    }
+
+    [Fact]
     public async Task Retry_WhenTheReaderIsStillUnreachable_StaysFailed()
     {
         using var client = await SignedInAfterResetAsync();
@@ -252,6 +267,24 @@ public class RetryTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Upload_WhenTheCallerLeavesRightAfterTheHandOver_LeavesTheInvoiceWithTheReader()
+    {
+        await factory.ResetAsync();
+        using var caller = new CancellationTokenSource();
+        factory.Reader.WhileSending = _ => caller.CancelAsync();
+        await using var scope = factory.Services.CreateAsyncScope();
+        var service = scope.ServiceProvider.GetRequiredService<InvoiceService>();
+        var invoice = (await service.CreateAsync(
+            new MemoryStream(ApiFactory.TinyPdf()), "invoice.pdf", InvoiceSource.Upload, caller.Token)).Invoice!;
+
+        await service.SendToReaderAsync(invoice, caller.Token);
+
+        var stored = await factory.StoredAsync(invoice.Id);
+        Assert.Equal(InvoiceStatus.Processing, stored.Status);
+        Assert.Null(stored.FailureReason);
+    }
+
+    [Fact]
     public async Task Upload_WhenTheCallerLeavesDuringTheHandOver_LeavesTheInvoiceFailed_NotProcessing()
     {
         await factory.ResetAsync();
@@ -356,6 +389,8 @@ public class RetryTests(ApiFactory factory)
         Assert.Equal(Unreachable, (await factory.StoredAsync(invoice.Id)).FailureReason);
         Assert.Equal(invoice.Id, Assert.Single(log.ValuesNamed("InvoiceId")));
         Assert.Equal(nameof(InvalidOperationException), Assert.Single(log.ValuesNamed("Reason")));
+        Assert.All(log.Entries, entry => Assert.Null(entry.Exception));
+        Assert.DoesNotContain(log.Entries, entry => entry.Text.Contains("Something secret.", StringComparison.Ordinal));
     }
 
     private Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program> WithInterceptor(IInterceptor interceptor) =>
