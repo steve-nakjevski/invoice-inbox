@@ -117,24 +117,7 @@ public sealed class InvoiceService(
         switch (answer)
         {
             case AiReadResult.Read(var fields):
-                invoice.SupplierName = fields.SupplierName;
-                invoice.SupplierKey = Keys.Normalize(fields.SupplierName);
-                invoice.InvoiceNumber = fields.InvoiceNumber;
-                invoice.InvoiceNumberKey = Keys.Normalize(fields.InvoiceNumber);
-                invoice.InvoiceDate = fields.InvoiceDate;
-                invoice.DueDate = fields.DueDate;
-                invoice.Currency = fields.Currency;
-                invoice.Subtotal = fields.Subtotal;
-                invoice.Tax = fields.Tax;
-                invoice.Total = fields.Total;
-                invoice.Lines.AddRange(fields.Lines.Select((line, position) => new InvoiceLine
-                {
-                    Position = position,
-                    Description = line.Description,
-                    Quantity = line.Quantity,
-                    UnitPrice = line.UnitPrice,
-                    Amount = line.Amount,
-                }));
+                SetFields(invoice, fields);
                 invoice.Status = InvoiceStatus.NeedsReview;
                 invoice.FailureReason = null;
                 break;
@@ -146,6 +129,49 @@ public sealed class InvoiceService(
 
         invoice.UpdatedAt = timeProvider.GetUtcNow().UtcDateTime;
         await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>Stores the fields a person corrected in place of the ones the invoice had.</summary>
+    /// <param name="invoice">An invoice waiting for review, loaded together with its lines.</param>
+    public async Task SaveFieldsAsync(Invoice invoice, InvoiceFields fields, CancellationToken ct)
+    {
+        SetFields(invoice, fields);
+        invoice.UpdatedAt = timeProvider.GetUtcNow().UtcDateTime;
+        await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>Approves or rejects an invoice. Whether it may be is for the caller to find out first.</summary>
+    public async Task DecideAsync(Invoice invoice, InvoiceStatus decision, CancellationToken ct)
+    {
+        var now = timeProvider.GetUtcNow().UtcDateTime;
+        invoice.Status = decision;
+        invoice.DecidedAt = now;
+        invoice.UpdatedAt = now;
+        await db.SaveChangesAsync(ct);
+    }
+
+    // The lines are replaced as a whole. The old ones are deleted in the same save.
+    private static void SetFields(Invoice invoice, InvoiceFields fields)
+    {
+        invoice.SupplierName = fields.SupplierName;
+        invoice.SupplierKey = Keys.Normalize(fields.SupplierName);
+        invoice.InvoiceNumber = fields.InvoiceNumber;
+        invoice.InvoiceNumberKey = Keys.Normalize(fields.InvoiceNumber);
+        invoice.InvoiceDate = fields.InvoiceDate;
+        invoice.DueDate = fields.DueDate;
+        invoice.Currency = fields.Currency;
+        invoice.Subtotal = fields.Subtotal;
+        invoice.Tax = fields.Tax;
+        invoice.Total = fields.Total;
+        invoice.Lines.Clear();
+        invoice.Lines.AddRange(fields.Lines.Select((line, position) => new InvoiceLine
+        {
+            Position = position,
+            Description = line.Description,
+            Quantity = line.Quantity,
+            UnitPrice = line.UnitPrice,
+            Amount = line.Amount,
+        }));
     }
 
     /// <summary>
@@ -268,19 +294,7 @@ public sealed class InvoiceService(
         var needsDuplicateConfirmation = false;
         if (toReview)
         {
-            var context = await ContextForAsync(invoice, ct);
-            var fields = new InvoiceFields(
-                invoice.SupplierName,
-                invoice.InvoiceNumber,
-                invoice.InvoiceDate,
-                invoice.DueDate,
-                invoice.Currency,
-                [.. lines.Select(l => new LineFields(l.Description, l.Quantity, l.UnitPrice, l.Amount))],
-                invoice.Subtotal,
-                invoice.Tax,
-                invoice.Total);
-            problems = InvoiceChecker.Check(fields, context);
-            needsDuplicateConfirmation = context.DuplicateOfApproved;
+            (problems, needsDuplicateConfirmation) = await CheckAsync(invoice, ct);
         }
 
         var summary = ToSummary(invoice);
@@ -305,6 +319,26 @@ public sealed class InvoiceService(
             CanApprove: toReview && !problems.Any(p => p.BlocksApproval),
             needsDuplicateConfirmation,
             invoice.EnteredByHand);
+    }
+
+    /// <summary>Checks the stored fields against the other invoices as they are now.</summary>
+    /// <param name="invoice">An invoice loaded together with its lines.</param>
+    public async Task<(IReadOnlyList<Problem> Problems, bool DuplicateOfApproved)> CheckAsync(
+        Invoice invoice, CancellationToken ct)
+    {
+        var context = await ContextForAsync(invoice, ct);
+        var fields = new InvoiceFields(
+            invoice.SupplierName,
+            invoice.InvoiceNumber,
+            invoice.InvoiceDate,
+            invoice.DueDate,
+            invoice.Currency,
+            [.. invoice.Lines.OrderBy(l => l.Position)
+                .Select(l => new LineFields(l.Description, l.Quantity, l.UnitPrice, l.Amount))],
+            invoice.Subtotal,
+            invoice.Tax,
+            invoice.Total);
+        return (InvoiceChecker.Check(fields, context), context.DuplicateOfApproved);
     }
 
     public bool CanRetry(Invoice invoice) =>

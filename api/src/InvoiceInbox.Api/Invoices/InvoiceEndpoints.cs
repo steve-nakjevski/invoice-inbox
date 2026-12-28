@@ -26,6 +26,9 @@ public static class InvoiceEndpoints
         invoices.MapGet("/{id:guid}/file", FileAsync);
         invoices.MapPost("/{id:guid}/retry", RetryAsync);
         invoices.MapPost("/{id:guid}/enter-by-hand", EnterByHandAsync);
+        invoices.MapPut("/{id:guid}", SaveAsync);
+        invoices.MapPost("/{id:guid}/approve", ApproveAsync);
+        invoices.MapPost("/{id:guid}/reject", RejectAsync);
     }
 
     /// <summary>The answer to a file that was not accepted.</summary>
@@ -163,6 +166,124 @@ public static class InvoiceEndpoints
             return TypedResults.Ok(await invoices.ToDetailAsync(invoice, ct));
         });
     }
+
+    private static async Task<IResult> SaveAsync(
+        Guid id, InvoiceFieldsDto fields, AppDbContext db, InvoiceService invoices, CancellationToken ct)
+    {
+        // The annotations cannot say this about a date.
+        var errors = new Dictionary<string, string[]>();
+        CheckDate(errors, nameof(fields.InvoiceDate), fields.InvoiceDate);
+        CheckDate(errors, nameof(fields.DueDate), fields.DueDate);
+        if (errors.Count > 0)
+        {
+            return TypedResults.ValidationProblem(errors);
+        }
+
+        var invoice = await db.Invoices.Include(i => i.Lines).SingleOrDefaultAsync(i => i.Id == id, ct);
+        if (invoice is null)
+        {
+            return TypedResults.NotFound();
+        }
+
+        if (invoice.Status != InvoiceStatus.NeedsReview)
+        {
+            return NoLongerChangeable();
+        }
+
+        return await UnlessChangedAsync(async () =>
+        {
+            await invoices.SaveFieldsAsync(invoice, Clean(fields), ct);
+            return TypedResults.Ok(await invoices.ToDetailAsync(invoice, ct));
+        });
+    }
+
+    // Decided from what is stored. The request only answers the question about a duplicate.
+    private static async Task<IResult> ApproveAsync(
+        Guid id, ApproveRequest? request, AppDbContext db, InvoiceService invoices, CancellationToken ct)
+    {
+        var invoice = await db.Invoices.Include(i => i.Lines).SingleOrDefaultAsync(i => i.Id == id, ct);
+        if (invoice is null)
+        {
+            return TypedResults.NotFound();
+        }
+
+        if (invoice.Status != InvoiceStatus.NeedsReview)
+        {
+            return NoLongerChangeable();
+        }
+
+        var (problems, duplicateOfApproved) = await invoices.CheckAsync(invoice, ct);
+        if (problems.Any(p => p.BlocksApproval))
+        {
+            return TypedResults.Problem(
+                title: "Fix the highlighted problems first.",
+                statusCode: StatusCodes.Status409Conflict,
+                extensions: new Dictionary<string, object?> { ["problems"] = problems });
+        }
+
+        if (duplicateOfApproved && request?.ConfirmDuplicate != true)
+        {
+            return TypedResults.Problem(
+                title: "An approved invoice from this supplier already has this number.",
+                statusCode: StatusCodes.Status409Conflict,
+                extensions: new Dictionary<string, object?> { ["code"] = "duplicateNeedsConfirmation" });
+        }
+
+        return await UnlessChangedAsync(async () =>
+        {
+            await invoices.DecideAsync(invoice, InvoiceStatus.Approved, ct);
+            return TypedResults.Ok(await invoices.ToDetailAsync(invoice, ct));
+        });
+    }
+
+    private static async Task<IResult> RejectAsync(Guid id, AppDbContext db, InvoiceService invoices, CancellationToken ct)
+    {
+        var invoice = await db.Invoices.Include(i => i.Lines).SingleOrDefaultAsync(i => i.Id == id, ct);
+        if (invoice is null)
+        {
+            return TypedResults.NotFound();
+        }
+
+        if (invoice.Status != InvoiceStatus.NeedsReview)
+        {
+            return NoLongerChangeable();
+        }
+
+        return await UnlessChangedAsync(async () =>
+        {
+            await invoices.DecideAsync(invoice, InvoiceStatus.Rejected, ct);
+            return TypedResults.Ok(await invoices.ToDetailAsync(invoice, ct));
+        });
+    }
+
+    private static IResult NoLongerChangeable() => TypedResults.Problem(
+        title: "This invoice can no longer be changed.", statusCode: StatusCodes.Status409Conflict);
+
+    private static void CheckDate(Dictionary<string, string[]> errors, string name, DateOnly? date)
+    {
+        if (date is { } value && !FieldRules.InRange(value))
+        {
+            errors[name] = [string.Create(
+                CultureInfo.InvariantCulture,
+                $"The date must be between {FieldRules.DateMin:yyyy-MM-dd} and {FieldRules.DateMax:yyyy-MM-dd}.")];
+        }
+    }
+
+    // What is saved by hand is held to the same rules as what the reader finds.
+    private static InvoiceFields Clean(InvoiceFieldsDto fields) => new(
+        FieldRules.CleanText(fields.SupplierName, FieldRules.SupplierNameMax),
+        FieldRules.CleanText(fields.InvoiceNumber, FieldRules.InvoiceNumberMax),
+        fields.InvoiceDate,
+        fields.DueDate,
+        FieldRules.CleanCurrency(fields.Currency),
+        [.. (fields.Lines ?? []).OfType<LineDto>().Select(line => new LineFields(
+            FieldRules.CleanText(line.Description, FieldRules.DescriptionMax),
+            FieldRules.CleanQuantity(line.Quantity),
+            FieldRules.CleanUnitPrice(line.UnitPrice),
+            FieldRules.CleanMoney(line.Amount)))],
+        FieldRules.CleanMoney(fields.Subtotal),
+        FieldRules.CleanMoney(fields.Tax),
+        FieldRules.CleanMoney(fields.Total));
 
     // No download name, so the browser shows the PDF instead of saving it, and the sender's file name stays out of the headers.
     private static async Task<IResult> FileAsync(Guid id, AppDbContext db, IFileStore files, HttpContext context, CancellationToken ct)

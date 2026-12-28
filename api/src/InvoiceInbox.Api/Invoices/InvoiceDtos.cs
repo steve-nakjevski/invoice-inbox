@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using InvoiceInbox.Api.Data;
 
 namespace InvoiceInbox.Api.Invoices;
@@ -22,7 +23,26 @@ public sealed record StatusCountsDto(int Processing, int NeedsReview, int Approv
 
 public sealed record InvoiceListDto(IReadOnlyList<InvoiceSummaryDto> Items, StatusCountsDto Counts);
 
-public sealed record LineDto(string? Description, decimal? Quantity, decimal? UnitPrice, decimal? Amount);
+public sealed record LineDto(
+    [MaxLength(FieldRules.DescriptionMax)] string? Description,
+    [Range(-(double)FieldRules.QuantityMax, (double)FieldRules.QuantityMax)] decimal? Quantity,
+    [Range(-(double)FieldRules.MoneyMax, (double)FieldRules.MoneyMax)] decimal? UnitPrice,
+    [Range(-(double)FieldRules.MoneyMax, (double)FieldRules.MoneyMax)] decimal? Amount);
+
+/// <summary>The fields of an invoice as the person who reviews it saves them.</summary>
+public sealed record InvoiceFieldsDto(
+    [MaxLength(FieldRules.SupplierNameMax)] string? SupplierName,
+    [MaxLength(FieldRules.InvoiceNumberMax)] string? InvoiceNumber,
+    DateOnly? InvoiceDate,
+    DateOnly? DueDate,
+    [RegularExpression("^[A-Za-z]{3}$")] string? Currency,
+    [MaxLength(FieldRules.MaxLines)] List<LineDto?>? Lines,
+    [Range(-(double)FieldRules.MoneyMax, (double)FieldRules.MoneyMax)] decimal? Subtotal,
+    [Range(-(double)FieldRules.MoneyMax, (double)FieldRules.MoneyMax)] decimal? Tax,
+    [Range(-(double)FieldRules.MoneyMax, (double)FieldRules.MoneyMax)] decimal? Total);
+
+/// <summary>The yes to approving a second invoice with the number of an approved one.</summary>
+public sealed record ApproveRequest(bool ConfirmDuplicate = false);
 
 /// <summary>Everything about one invoice. The first fields are those of the summary.</summary>
 public sealed record InvoiceDetailDto(
