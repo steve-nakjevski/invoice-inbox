@@ -31,7 +31,7 @@ public class InvoiceCheckerTests
     }
 
     [Fact]
-    public void CaseFile_HasAtLeastThirtyFourCases() => Assert.True(Cases.Count >= 34, $"Only {Cases.Count} cases.");
+    public void CaseFile_HasAtLeastThirtyFiveCases() => Assert.True(Cases.Count >= 35, $"Only {Cases.Count} cases.");
 
     [Fact]
     public void Check_PrintsAmountsWithADot_UnderAGermanCulture()

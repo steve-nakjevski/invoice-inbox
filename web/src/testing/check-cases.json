@@ -1327,5 +1327,45 @@
         "blocksApproval": true
       }
     ]
+  },
+  {
+    "name": "tax of zero never gives the tax note, also when the lines add up to the total",
+    "fields": {
+      "supplierName": "Blue Harbor Supplies",
+      "invoiceNumber": "BH-1001",
+      "invoiceDate": "2026-11-02",
+      "dueDate": "2026-12-02",
+      "currency": "EUR",
+      "lines": [
+        {
+          "description": "Copy paper",
+          "quantity": 10,
+          "unitPrice": 5,
+          "amount": 50
+        },
+        {
+          "description": "Printer toner",
+          "quantity": 1,
+          "unitPrice": 50,
+          "amount": 50
+        }
+      ],
+      "subtotal": 100.02,
+      "tax": 0,
+      "total": 100.01
+    },
+    "context": {
+      "supplierKnown": true,
+      "duplicateExists": false,
+      "duplicateOfApproved": false
+    },
+    "expect": [
+      {
+        "code": "totalsMismatch",
+        "field": "subtotal",
+        "message": "Lines add up to 100.00, but the subtotal says 100.02.",
+        "blocksApproval": true
+      }
+    ]
   }
 ]
