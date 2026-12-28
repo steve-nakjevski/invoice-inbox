@@ -1,8 +1,7 @@
 // Checks that no secret, private address or personal detail is about to be published.
 // Run it from anywhere inside the repository: node tools/check-repo.mjs
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const skippedFiles = /(\.(pdf|png|ico|woff2)|(^|\/)package-lock\.json)$/i;
@@ -58,18 +57,42 @@ export function findProblems(files) {
     return files.flatMap(fileProblems);
 }
 
+// Reads what git would commit (the index), not the files on disk, which may differ.
 function readTrackedFiles() {
-    const git = (...args) => execFileSync('git', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
-    const root = git('rev-parse', '--show-toplevel').trim();
+    const git = (args, input) => execFileSync('git', args, { input, maxBuffer: 256 * 1024 * 1024 });
+    const root = git(['rev-parse', '--show-toplevel']).toString().trim();
 
-    return git('-C', root, 'ls-files', '-z')
+    // Each entry is "mode object stage<TAB>path". Mode 160000 is a submodule, which has no content.
+    const entries = git(['-C', root, 'ls-files', '-z', '--stage'])
+        .toString()
         .split('\0')
-        .filter((path) => path && !skippedFiles.test(path))
-        .map((path) => {
-            const file = join(root, path);
-            // A file deleted on disk but still tracked has no text to check.
-            return { path, text: existsSync(file) ? readFileSync(file, 'utf8') : '' };
-        });
+        .filter(Boolean)
+        .map((entry) => {
+            const tab = entry.indexOf('\t');
+            const [mode, object] = entry.slice(0, tab).split(' ');
+            return { mode, object, path: entry.slice(tab + 1) };
+        })
+        .filter(({ mode, path }) => mode !== '160000' && !skippedFiles.test(path));
+
+    const output = git(['-C', root, 'cat-file', '--batch'], entries.map(({ object }) => `${object}\n`).join(''));
+
+    // For each object: a "name type size" line, the content and a newline.
+    let position = 0;
+    return entries.map(({ object, path }) => {
+        const headerEnd = output.indexOf('\n', position);
+        const [, type, size] = output.toString('utf8', position, headerEnd).split(' ');
+        position = headerEnd + 1;
+        if (type === 'missing') {
+            // A file added with "git add -N" has no content in the index yet.
+            return { path, text: '' };
+        }
+        if (type !== 'blob') {
+            throw new Error(`Cannot read ${path} (${object}) from the index.`);
+        }
+        const text = output.toString('utf8', position, position + Number(size));
+        position += Number(size) + 1;
+        return { path, text };
+    });
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

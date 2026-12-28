@@ -1,5 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { findProblems } from './check-repo.mjs';
 
 // Bad samples are built from parts so that this file passes the check itself.
@@ -69,4 +74,49 @@ test('reports each problem as "path: reason" without the value', () => {
     const problems = check('docs/a.md', address);
 
     assert.deepEqual(problems, ['docs/a.md: private network address']);
+});
+
+// Runs the script in a throwaway repository: stages `staged`, then lets `change` alter the disk.
+function runOnStaged(staged, change) {
+    const folder = mkdtempSync(join(tmpdir(), 'check repo '));
+    // Inside a git hook these variables would point git at the real repository.
+    const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')));
+    const options = { cwd: folder, env, encoding: 'utf8' };
+    const file = join(folder, 'my notes é.md');
+
+    try {
+        execFileSync('git', ['init', '--quiet'], options);
+        writeFileSync(file, staged);
+        execFileSync('git', ['add', '--', file], options);
+        change(file);
+
+        const script = fileURLToPath(new URL('./check-repo.mjs', import.meta.url));
+        return spawnSync(process.execPath, [script], options);
+    } finally {
+        rmSync(folder, { recursive: true, force: true });
+    }
+}
+
+const badText = 'host ' + '192.168.' + '1.20';
+const expectedReport = 'my notes é.md: private network address\n';
+
+test('checks the staged content when the file was cleaned on disk', () => {
+    const result = runOnStaged(badText, (file) => writeFileSync(file, 'clean'));
+
+    assert.equal(result.stdout, expectedReport);
+    assert.equal(result.status, 1);
+});
+
+test('checks the staged content when the file was deleted from disk', () => {
+    const result = runOnStaged(badText, (file) => rmSync(file));
+
+    assert.equal(result.stdout, expectedReport);
+    assert.equal(result.status, 1);
+});
+
+test('ignores changes that are not staged', () => {
+    const result = runOnStaged('clean', (file) => writeFileSync(file, badText));
+
+    assert.equal(result.stdout, '');
+    assert.equal(result.status, 0);
 });
