@@ -1,0 +1,242 @@
+using System.Globalization;
+using System.Text;
+using InvoiceInbox.Api.Data;
+using InvoiceInbox.Api.Ingest;
+using InvoiceInbox.Api.Settings;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+
+namespace InvoiceInbox.Api.Invoices;
+
+/// <summary>Cleans the texts that come with an invoice.</summary>
+public static class Keys
+{
+    private const int FileNameLength = 200;
+
+    /// <summary>The form in which supplier names and invoice numbers are compared. Null when nothing is left.</summary>
+    public static string? Normalize(string? value)
+    {
+        var key = new StringBuilder();
+        var space = false;
+        foreach (var rune in (value ?? "").EnumerateRunes())
+        {
+            if (Rune.IsWhiteSpace(rune))
+            {
+                space = key.Length > 0;
+            }
+            else if (!IsInvisible(rune))
+            {
+                if (space)
+                {
+                    key.Append(' ');
+                    space = false;
+                }
+
+                key.Append(rune.ToString());
+            }
+        }
+
+        return key.Length == 0 ? null : key.ToString().ToUpperInvariant();
+    }
+
+    /// <summary>The name of an uploaded file as it is stored and shown. It may still look like a path: it is only text.</summary>
+    public static string CleanFileName(string? fileName)
+    {
+        var visible = string.Concat((fileName ?? "").EnumerateRunes().Where(rune => !IsInvisible(rune))).Trim();
+        var length = 0;
+        foreach (var rune in visible.EnumerateRunes())
+        {
+            // A character of two parts is kept whole or left out.
+            if (length + rune.Utf16SequenceLength > FileNameLength)
+            {
+                break;
+            }
+
+            length += rune.Utf16SequenceLength;
+        }
+
+        var name = visible[..length].TrimEnd();
+        return name.Length == 0 ? "invoice.pdf" : name;
+    }
+
+    // Control and format characters, such as NUL or the mark that turns the reading direction around.
+    private static bool IsInvisible(Rune rune) => Rune.GetUnicodeCategory(rune) is UnicodeCategory.Control or UnicodeCategory.Format;
+}
+
+public enum CreateOutcome { Created, NotAPdf, TooLarge }
+
+/// <summary>Invoice is set only when the outcome is Created.</summary>
+public sealed record CreateResult(CreateOutcome Outcome, Invoice? Invoice = null);
+
+public sealed class InvoiceService(
+    AppDbContext db,
+    IFileStore files,
+    IInvoiceReader reader,
+    IOptions<StorageOptions> storage,
+    IOptions<IngestOptions> ingest,
+    TimeProvider timeProvider)
+{
+    private const string ReaderUnreachable = "Could not reach the invoice reader.";
+
+    /// <summary>Stores the file and a new invoice for it, still to be sent to the reader.</summary>
+    /// <param name="pdf">A stream that can seek, such as that of an uploaded file.</param>
+    public async Task<CreateResult> CreateAsync(Stream pdf, string fileName, InvoiceSource source, CancellationToken ct)
+    {
+        if (pdf.Length > storage.Value.MaxUploadMb * 1024L * 1024L)
+        {
+            return new CreateResult(CreateOutcome.TooLarge);
+        }
+
+        var firstBytes = new byte[PdfSniffer.SearchLength];
+        var count = await pdf.ReadAtLeastAsync(firstBytes, firstBytes.Length, throwOnEndOfStream: false, ct);
+        if (!PdfSniffer.LooksLikePdf(firstBytes.AsSpan(0, count)))
+        {
+            return new CreateResult(CreateOutcome.NotAPdf);
+        }
+
+        pdf.Position = 0;
+        var now = timeProvider.GetUtcNow().UtcDateTime;
+        var invoice = new Invoice
+        {
+            Status = InvoiceStatus.Processing,
+            Source = source,
+            OriginalFileName = Keys.CleanFileName(fileName),
+            StoredFileName = await files.SaveAsync(pdf, ct),
+            FileSizeBytes = pdf.Length,
+            CreatedAt = now,
+            ProcessingStartedAt = now,
+            UpdatedAt = now,
+        };
+
+        try
+        {
+            db.Invoices.Add(invoice);
+            await db.SaveChangesAsync(ct);
+        }
+        catch
+        {
+            files.Delete(invoice.StoredFileName);
+            throw;
+        }
+
+        return new CreateResult(CreateOutcome.Created, invoice);
+    }
+
+    /// <summary>
+    /// Sends the stored file to the reader and marks the invoice as failed when that is not possible.
+    /// If someone else changed the invoice in the meantime, it is left as they saved it and read again.
+    /// </summary>
+    public async Task SendToReaderAsync(Invoice invoice, CancellationToken ct)
+    {
+        await using (var pdf = files.OpenRead(invoice.StoredFileName))
+        {
+            if (await reader.SendAsync(invoice.Id, invoice.OriginalFileName, pdf, ct))
+            {
+                return;
+            }
+        }
+
+        invoice.Status = InvoiceStatus.Failed;
+        invoice.FailureReason = ReaderUnreachable;
+        invoice.UpdatedAt = timeProvider.GetUtcNow().UtcDateTime;
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            await db.Entry(invoice).ReloadAsync(ct);
+        }
+    }
+
+    /// <summary>Looks at the other invoices from the same supplier.</summary>
+    public async Task<CheckContext> ContextForAsync(Invoice invoice, CancellationToken ct)
+    {
+        if (invoice.SupplierKey is not { } supplier)
+        {
+            return new CheckContext(SupplierKnown: false, DuplicateExists: false, DuplicateOfApproved: false);
+        }
+
+        var others = db.Invoices.Where(i => i.Id != invoice.Id && i.SupplierKey == supplier);
+        var supplierKnown = await others.AnyAsync(i => i.Status == InvoiceStatus.Approved, ct);
+        if (invoice.InvoiceNumberKey is not { } number)
+        {
+            return new CheckContext(supplierKnown, DuplicateExists: false, DuplicateOfApproved: false);
+        }
+
+        var sameNumber = others.Where(i => i.InvoiceNumberKey == number);
+        var ofApproved = await sameNumber.AnyAsync(i => i.Status == InvoiceStatus.Approved, ct);
+        var exists = ofApproved || await sameNumber.AnyAsync(
+            i => i.Status == InvoiceStatus.Processing || i.Status == InvoiceStatus.NeedsReview, ct);
+        return new CheckContext(supplierKnown, exists, ofApproved);
+    }
+
+    public InvoiceSummaryDto ToSummary(Invoice invoice) => new(
+        invoice.Id,
+        invoice.Status,
+        invoice.Source,
+        invoice.OriginalFileName,
+        invoice.SupplierName,
+        invoice.InvoiceNumber,
+        invoice.InvoiceDate,
+        invoice.Currency,
+        invoice.Total,
+        invoice.CreatedAt,
+        invoice.FailureReason,
+        CanRetry(invoice));
+
+    /// <param name="invoice">An invoice loaded together with its lines.</param>
+    public async Task<InvoiceDetailDto> ToDetailAsync(Invoice invoice, CancellationToken ct)
+    {
+        var lines = invoice.Lines.OrderBy(l => l.Position).ToList();
+
+        // Only an invoice waiting for review has anything to check.
+        var toReview = invoice.Status == InvoiceStatus.NeedsReview;
+        IReadOnlyList<Problem> problems = [];
+        var needsDuplicateConfirmation = false;
+        if (toReview)
+        {
+            var context = await ContextForAsync(invoice, ct);
+            var fields = new InvoiceFields(
+                invoice.SupplierName,
+                invoice.InvoiceNumber,
+                invoice.InvoiceDate,
+                invoice.DueDate,
+                invoice.Currency,
+                [.. lines.Select(l => new LineFields(l.Description, l.Quantity, l.UnitPrice, l.Amount))],
+                invoice.Subtotal,
+                invoice.Tax,
+                invoice.Total);
+            problems = InvoiceChecker.Check(fields, context);
+            needsDuplicateConfirmation = context.DuplicateOfApproved;
+        }
+
+        var summary = ToSummary(invoice);
+        return new InvoiceDetailDto(
+            summary.Id,
+            summary.Status,
+            summary.Source,
+            summary.OriginalFileName,
+            summary.SupplierName,
+            summary.InvoiceNumber,
+            summary.InvoiceDate,
+            summary.Currency,
+            summary.Total,
+            summary.CreatedAt,
+            summary.FailureReason,
+            summary.CanRetry,
+            invoice.DueDate,
+            invoice.Subtotal,
+            invoice.Tax,
+            [.. lines.Select(l => new LineDto(l.Description, l.Quantity, l.UnitPrice, l.Amount))],
+            problems,
+            CanApprove: toReview && !problems.Any(p => p.BlocksApproval),
+            needsDuplicateConfirmation,
+            invoice.EnteredByHand);
+    }
+
+    private bool CanRetry(Invoice invoice) =>
+        invoice.Status == InvoiceStatus.Failed
+        || (invoice.Status == InvoiceStatus.Processing
+            && timeProvider.GetUtcNow().UtcDateTime - invoice.ProcessingStartedAt > TimeSpan.FromMinutes(ingest.Value.StaleAfterMinutes));
+}

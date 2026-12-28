@@ -1,0 +1,124 @@
+using System.Globalization;
+using System.Text.Json;
+using InvoiceInbox.Api.Auth;
+using InvoiceInbox.Api.Data;
+using InvoiceInbox.Api.Settings;
+using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+
+namespace InvoiceInbox.Api.Invoices;
+
+public static class InvoiceEndpoints
+{
+    private const int ListLength = 200;
+
+    // Stops the server from reading an endless body. The limit the user is told about is Storage:MaxUploadMb.
+    private const long MaxRequestBytes = 16 * 1024 * 1024;
+
+    public static void MapInvoiceEndpoints(this IEndpointRouteBuilder routes)
+    {
+        var invoices = routes.MapSignedInGroup("/api/invoices");
+        invoices.MapGet("", ListAsync);
+        invoices.MapPost("", UploadAsync).WithMetadata(new RequestSizeLimitAttribute(MaxRequestBytes));
+        invoices.MapGet("/{id:guid}", DetailAsync);
+        invoices.MapGet("/{id:guid}/file", FileAsync);
+    }
+
+    /// <summary>The answer to a file that was not accepted.</summary>
+    public static ProblemHttpResult Refusal(CreateOutcome outcome, int maxUploadMb) => outcome switch
+    {
+        CreateOutcome.NotAPdf => TypedResults.Problem(
+            title: "Only PDF files can be uploaded.", statusCode: StatusCodes.Status400BadRequest),
+        CreateOutcome.TooLarge => TypedResults.Problem(
+            title: string.Create(CultureInfo.InvariantCulture, $"The file is larger than {maxUploadMb} MB."),
+            statusCode: StatusCodes.Status413PayloadTooLarge),
+        _ => throw new ArgumentOutOfRangeException(nameof(outcome), outcome, "The file was not refused."),
+    };
+
+    private static async Task<IResult> ListAsync(string? status, AppDbContext db, InvoiceService invoices, CancellationToken ct)
+    {
+        if (ParseStatus(status) is not { } asked)
+        {
+            return TypedResults.Problem(title: "There is no such invoice status.", statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        var items = await db.Invoices.AsNoTracking()
+            .Where(i => i.Status == asked)
+            .OrderByDescending(i => i.CreatedAt)
+            .Take(ListLength)
+            .ToListAsync(ct);
+        var counts = await db.Invoices
+            .GroupBy(i => i.Status)
+            .Select(group => new { Status = group.Key, Count = group.Count() })
+            .ToDictionaryAsync(group => group.Status, group => group.Count, ct);
+
+        return TypedResults.Ok(new InvoiceListDto(
+            [.. items.Select(invoices.ToSummary)],
+            new StatusCountsDto(
+                counts.GetValueOrDefault(InvoiceStatus.Processing),
+                counts.GetValueOrDefault(InvoiceStatus.NeedsReview),
+                counts.GetValueOrDefault(InvoiceStatus.Approved),
+                counts.GetValueOrDefault(InvoiceStatus.Rejected),
+                counts.GetValueOrDefault(InvoiceStatus.Failed))));
+    }
+
+    // Only the names used in JSON are accepted: parsing the enum would also take numbers and lists.
+    private static InvoiceStatus? ParseStatus(string? name)
+    {
+        if (name is null)
+        {
+            return InvoiceStatus.NeedsReview;
+        }
+
+        foreach (var status in Enum.GetValues<InvoiceStatus>())
+        {
+            if (string.Equals(name, JsonNamingPolicy.CamelCase.ConvertName(status.ToString()), StringComparison.OrdinalIgnoreCase))
+            {
+                return status;
+            }
+        }
+
+        return null;
+    }
+
+    // The file is optional so that a request without one gets the same answer as a wrong file.
+    private static async Task<IResult> UploadAsync(
+        IFormFile? file, InvoiceService invoices, IOptions<StorageOptions> storage, CancellationToken ct)
+    {
+        if (file is null)
+        {
+            return Refusal(CreateOutcome.NotAPdf, storage.Value.MaxUploadMb);
+        }
+
+        await using var pdf = file.OpenReadStream();
+        var result = await invoices.CreateAsync(pdf, file.FileName, InvoiceSource.Upload, ct);
+        if (result.Invoice is not { } invoice)
+        {
+            return Refusal(result.Outcome, storage.Value.MaxUploadMb);
+        }
+
+        await invoices.SendToReaderAsync(invoice, ct);
+        return TypedResults.Created($"/api/invoices/{invoice.Id}", invoices.ToSummary(invoice));
+    }
+
+    private static async Task<IResult> DetailAsync(Guid id, AppDbContext db, InvoiceService invoices, CancellationToken ct)
+    {
+        var invoice = await db.Invoices.Include(i => i.Lines).SingleOrDefaultAsync(i => i.Id == id, ct);
+        return invoice is null ? TypedResults.NotFound() : TypedResults.Ok(await invoices.ToDetailAsync(invoice, ct));
+    }
+
+    // No download name, so the browser shows the PDF instead of saving it, and the sender's file name stays out of the headers.
+    private static async Task<IResult> FileAsync(Guid id, AppDbContext db, IFileStore files, HttpContext context, CancellationToken ct)
+    {
+        var storedName = await db.Invoices.Where(i => i.Id == id).Select(i => i.StoredFileName).SingleOrDefaultAsync(ct);
+        if (storedName is null)
+        {
+            return TypedResults.NotFound();
+        }
+
+        context.Response.Headers.XContentTypeOptions = "nosniff";
+        return TypedResults.File(files.OpenRead(storedName), "application/pdf", enableRangeProcessing: true);
+    }
+}

@@ -16,7 +16,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261228180544_Initial";
+    public override string LastMigrationId => "20261228223016_AddInvoices";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -47,6 +47,150 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("Id");
 
                 b.ToTable("Users");
+            });
+
+        modelBuilder.Entity("InvoiceInbox.Api.Data.Invoice", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<DateTime>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("Currency")
+                    .HasMaxLength(3)
+                    .HasColumnType("character varying(3)");
+
+                b.Property<DateTime?>("DecidedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<DateOnly?>("DueDate")
+                    .HasColumnType("date");
+
+                b.Property<bool>("EnteredByHand")
+                    .HasColumnType("boolean");
+
+                b.Property<string>("FailureReason")
+                    .HasMaxLength(300)
+                    .HasColumnType("character varying(300)");
+
+                b.Property<long>("FileSizeBytes")
+                    .HasColumnType("bigint");
+
+                b.Property<DateOnly?>("InvoiceDate")
+                    .HasColumnType("date");
+
+                b.Property<string>("InvoiceNumber")
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)");
+
+                b.Property<string>("InvoiceNumberKey")
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)");
+
+                b.Property<string>("OriginalFileName")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<DateTime>("ProcessingStartedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("Source")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
+
+                b.Property<string>("StoredFileName")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)");
+
+                b.Property<decimal?>("Subtotal")
+                    .HasColumnType("numeric(18,2)");
+
+                b.Property<string>("SupplierKey")
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<string>("SupplierName")
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<decimal?>("Tax")
+                    .HasColumnType("numeric(18,2)");
+
+                b.Property<decimal?>("Total")
+                    .HasColumnType("numeric(18,2)");
+
+                b.Property<DateTime>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<uint>("Version")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("xid")
+                    .HasColumnName("xmin");
+
+                b.HasKey("Id");
+
+                b.HasIndex("Status");
+
+                b.HasIndex("SupplierKey", "InvoiceNumberKey");
+
+                b.ToTable("Invoices");
+            });
+
+        modelBuilder.Entity("InvoiceInbox.Api.Data.InvoiceLine", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<decimal?>("Amount")
+                    .HasColumnType("numeric(18,2)");
+
+                b.Property<string>("Description")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)");
+
+                b.Property<Guid>("InvoiceId")
+                    .HasColumnType("uuid");
+
+                b.Property<int>("Position")
+                    .HasColumnType("integer");
+
+                b.Property<decimal?>("Quantity")
+                    .HasColumnType("numeric(18,4)");
+
+                b.Property<decimal?>("UnitPrice")
+                    .HasColumnType("numeric(18,4)");
+
+                b.HasKey("Id");
+
+                b.HasIndex("InvoiceId");
+
+                b.ToTable("InvoiceLines");
+            });
+
+        modelBuilder.Entity("InvoiceInbox.Api.Data.InvoiceLine", b =>
+            {
+                b.HasOne("InvoiceInbox.Api.Data.Invoice", null)
+                    .WithMany("Lines")
+                    .HasForeignKey("InvoiceId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("InvoiceInbox.Api.Data.Invoice", b =>
+            {
+                b.Navigation("Lines");
             });
 #pragma warning restore 612, 618
     }

@@ -2,6 +2,8 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using InvoiceInbox.Api.Auth;
 using InvoiceInbox.Api.Data;
+using InvoiceInbox.Api.Ingest;
+using InvoiceInbox.Api.Invoices;
 using InvoiceInbox.Api.Settings;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -17,6 +19,9 @@ builder.Services.AddOptions<StorageOptions>().BindConfiguration("Storage").Valid
 builder.Services.AddDbContext<AppDbContext>((services, options) =>
     options.UseNpgsql(services.GetRequiredService<IConfiguration>().GetConnectionString("Default")));
 builder.Services.AddCookieSignIn();
+builder.Services.AddSingleton<IFileStore, FileStore>();
+builder.Services.AddSingleton<IInvoiceReader, UnconnectedInvoiceReader>();
+builder.Services.AddScoped<InvoiceService>();
 
 builder.Services.AddProblemDetails();
 builder.Services.AddValidation();
@@ -39,6 +44,7 @@ app.UseRateLimiter();
 
 app.MapGet("/api/health", () => new { status = "ok" });
 app.MapAuthEndpoints();
+app.MapInvoiceEndpoints();
 
 // Wrong settings must stop the start before the database is touched.
 await app.Services.GetRequiredService<IAsyncStartupValidator>().ValidateAsync();
