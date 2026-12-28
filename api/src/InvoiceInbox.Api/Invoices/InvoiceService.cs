@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text;
 using InvoiceInbox.Api.Data;
 using InvoiceInbox.Api.Ingest;
@@ -14,35 +13,12 @@ public static class Keys
     private const int FileNameLength = 200;
 
     /// <summary>The form in which supplier names and invoice numbers are compared. Null when nothing is left.</summary>
-    public static string? Normalize(string? value)
-    {
-        var key = new StringBuilder();
-        var space = false;
-        foreach (var rune in (value ?? "").EnumerateRunes())
-        {
-            if (Rune.IsWhiteSpace(rune))
-            {
-                space = key.Length > 0;
-            }
-            else if (!IsInvisible(rune))
-            {
-                if (space)
-                {
-                    key.Append(' ');
-                    space = false;
-                }
-
-                key.Append(rune.ToString());
-            }
-        }
-
-        return key.Length == 0 ? null : key.ToString().ToUpperInvariant();
-    }
+    public static string? Normalize(string? value) => FieldRules.Tidy(value)?.ToUpperInvariant();
 
     /// <summary>The name of an uploaded file as it is stored and shown. It may still look like a path: it is only text.</summary>
     public static string CleanFileName(string? fileName)
     {
-        var visible = string.Concat((fileName ?? "").EnumerateRunes().Where(rune => !IsInvisible(rune))).Trim();
+        var visible = string.Concat((fileName ?? "").EnumerateRunes().Where(rune => !FieldRules.IsInvisible(rune))).Trim();
         var length = 0;
         foreach (var rune in visible.EnumerateRunes())
         {
@@ -58,9 +34,6 @@ public static class Keys
         var name = visible[..length].TrimEnd();
         return name.Length == 0 ? "invoice.pdf" : name;
     }
-
-    // Control and format characters, such as NUL or the mark that turns the reading direction around.
-    private static bool IsInvisible(Rune rune) => Rune.GetUnicodeCategory(rune) is UnicodeCategory.Control or UnicodeCategory.Format;
 }
 
 public enum CreateOutcome { Created, NotAPdf, TooLarge }
