@@ -1,0 +1,129 @@
+import { Component, inject, signal } from '@angular/core';
+import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { MatButton } from '@angular/material/button';
+import { MatCard, MatCardContent } from '@angular/material/card';
+import { MatFormField, MatLabel } from '@angular/material/form-field';
+import { MatInput } from '@angular/material/input';
+import { Router } from '@angular/router';
+import { SignInResult } from '../../core/models';
+import { Session } from '../../core/session';
+
+const messages: Record<Exclude<SignInResult, 'ok'>, string> = {
+  wrong: 'Email or password is not right.',
+  tooMany: 'Too many tries. Wait a minute and try again.',
+  error: 'Sign-in did not work. Please try again.',
+};
+
+@Component({
+  selector: 'app-sign-in',
+  imports: [
+    MatButton,
+    MatCard,
+    MatCardContent,
+    MatFormField,
+    MatInput,
+    MatLabel,
+    ReactiveFormsModule,
+  ],
+  template: `
+    <main>
+      <mat-card appearance="outlined">
+        <mat-card-content>
+          <h1>Invoice Inbox</h1>
+          <p class="description">Invoices arrive, AI reads them, you check and approve.</p>
+          <form [formGroup]="form" (ngSubmit)="submit()">
+            <mat-form-field appearance="outline" hideRequiredMarker>
+              <mat-label>Email</mat-label>
+              <input matInput type="email" formControlName="email" autocomplete="username" />
+            </mat-form-field>
+            <mat-form-field appearance="outline" hideRequiredMarker>
+              <mat-label>Password</mat-label>
+              <input
+                matInput
+                type="password"
+                formControlName="password"
+                autocomplete="current-password"
+              />
+            </mat-form-field>
+            <p class="message" role="alert">{{ message() }}</p>
+            <button matButton="filled" type="submit" [disabled]="form.invalid || running()">
+              Sign in
+            </button>
+          </form>
+        </mat-card-content>
+      </mat-card>
+    </main>
+  `,
+  styles: `
+    main {
+      display: grid;
+      place-items: center;
+      box-sizing: border-box;
+      min-height: 100dvh;
+      padding: 16px;
+    }
+
+    mat-card {
+      box-sizing: border-box;
+      width: 100%;
+      max-width: 400px;
+      padding: 16px 8px;
+    }
+
+    h1 {
+      margin: 0 0 8px;
+      font: var(--mat-sys-headline-medium);
+    }
+
+    .description {
+      margin: 0 0 24px;
+      color: var(--mat-sys-on-surface-variant);
+    }
+
+    form {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .message {
+      min-height: 20px;
+      margin: 0 0 16px;
+      color: var(--mat-sys-error);
+    }
+  `,
+})
+export class SignIn {
+  private readonly session = inject(Session);
+  private readonly router = inject(Router);
+
+  protected readonly form = inject(NonNullableFormBuilder).group({
+    email: ['', Validators.required],
+    password: ['', Validators.required],
+  });
+  protected readonly running = signal(false);
+  protected readonly message = signal('');
+
+  protected async submit(): Promise<void> {
+    if (this.form.invalid || this.running()) {
+      return;
+    }
+
+    this.running.set(true);
+    this.message.set('');
+    const { email, password } = this.form.getRawValue();
+
+    try {
+      const result = await this.session.signIn(email, password);
+
+      if (result === 'ok') {
+        await this.router.navigateByUrl('/invoices');
+      } else {
+        this.message.set(messages[result]);
+      }
+    } catch {
+      this.message.set(messages.error);
+    } finally {
+      this.running.set(false);
+    }
+  }
+}
