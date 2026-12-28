@@ -324,7 +324,8 @@ public sealed class InvoiceService(
             problems,
             CanApprove: toReview && !problems.Any(p => p.BlocksApproval),
             needsDuplicateConfirmation,
-            invoice.EnteredByHand);
+            invoice.EnteredByHand,
+            invoice.Version);
     }
 
     /// <summary>Checks the stored fields against the other invoices as they are now.</summary>

@@ -28,7 +28,7 @@ public class ExportTests(ApiFactory factory)
         await factory.NewInReviewAsync();
         await factory.NewProcessingAsync();
         var rejected = await factory.NewInReviewAsync();
-        using var rejection = await client.PostAsync($"/api/invoices/{rejected}/reject", null, Cancellation);
+        using var rejection = await client.RejectAsync(rejected);
         Assert.Equal(HttpStatusCode.OK, rejection.StatusCode);
 
         using var response = await client.GetAsync("/api/invoices/export.csv", Cancellation);
@@ -231,7 +231,7 @@ public class ExportTests(ApiFactory factory)
         HttpClient client, Action<System.Text.Json.Nodes.JsonObject>? edit = null, string file = "clean.json")
     {
         var id = await factory.NewInReviewAsync(file, edit);
-        using var response = await client.PostAsync($"/api/invoices/{id}/approve", null, Cancellation);
+        using var response = await client.ApproveAsync(id);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         return id;
     }

@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json.Nodes;
 using InvoiceInbox.Api.Data;
@@ -60,6 +61,28 @@ public static class TestInvoices
         using var response = await reader.PostAnswerAsync(id, answer);
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
     }
+
+    /// <summary>The version a person gets to see who opens the invoice now.</summary>
+    public static async Task<uint> VersionAsync(this HttpClient client, Guid id) =>
+        (await client.GetFromJsonAsync<InvoiceDetailDto>($"/api/invoices/{id}", ApiFactory.Json, Cancellation))!.Version;
+
+    /// <summary>Approves the invoice as it is now, or as it was in the given version.</summary>
+    public static async Task<HttpResponseMessage> ApproveAsync(
+        this HttpClient client, Guid id, uint? version = null, bool? confirmDuplicate = null)
+    {
+        var body = new JsonObject { ["version"] = version ?? await client.VersionAsync(id) };
+        if (confirmDuplicate is { } confirmed)
+        {
+            body["confirmDuplicate"] = confirmed;
+        }
+
+        return await client.PostAsJsonAsync($"/api/invoices/{id}/approve", body, Cancellation);
+    }
+
+    /// <summary>Rejects the invoice as it is now, or as it was in the given version.</summary>
+    public static async Task<HttpResponseMessage> RejectAsync(this HttpClient client, Guid id, uint? version = null) =>
+        await client.PostAsJsonAsync(
+            $"/api/invoices/{id}/reject", new { version = version ?? await client.VersionAsync(id) }, Cancellation);
 
     /// <summary>The invoice as the database has it, with its lines in order.</summary>
     public static async Task<Invoice> StoredAsync(this ApiFactory factory, Guid id)

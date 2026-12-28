@@ -55,10 +55,14 @@ public static class InvoiceEndpoints
         }
         catch (DbUpdateConcurrencyException)
         {
-            return TypedResults.Problem(
-                title: "The invoice was changed in the meantime.", statusCode: StatusCodes.Status409Conflict);
+            return ChangedMeanwhile();
         }
     }
+
+    private static ProblemHttpResult ChangedMeanwhile() => Conflict("The invoice was changed in the meantime.");
+
+    private static ProblemHttpResult Conflict(string title) =>
+        TypedResults.Problem(title: title, statusCode: StatusCodes.Status409Conflict);
 
     private static async Task<IResult> ListAsync(string? status, AppDbContext db, InvoiceService invoices, CancellationToken ct)
     {
@@ -149,8 +153,7 @@ public static class InvoiceEndpoints
 
         if (!invoices.CanRetry(invoice))
         {
-            return TypedResults.Problem(
-                title: "This invoice cannot be sent again yet.", statusCode: StatusCodes.Status409Conflict);
+            return Conflict("This invoice cannot be sent again yet.");
         }
 
         return await UnlessChangedAsync(async () =>
@@ -170,8 +173,7 @@ public static class InvoiceEndpoints
 
         if (invoice.Status != InvoiceStatus.Failed)
         {
-            return TypedResults.Problem(
-                title: "Only a failed invoice can be typed in by hand.", statusCode: StatusCodes.Status409Conflict);
+            return Conflict("Only a failed invoice can be typed in by hand.");
         }
 
         return await UnlessChangedAsync(async () =>
@@ -199,9 +201,9 @@ public static class InvoiceEndpoints
             return TypedResults.NotFound();
         }
 
-        if (invoice.Status != InvoiceStatus.NeedsReview)
+        if (WhyNotChangeable(invoice, fields.Version) is { } refusal)
         {
-            return NoLongerChangeable();
+            return refusal;
         }
 
         return await UnlessChangedAsync(async () =>
@@ -211,9 +213,9 @@ public static class InvoiceEndpoints
         });
     }
 
-    // Decided from what is stored. The request only answers the question about a duplicate.
+    // Decided from what is stored. The request only says which version was seen and answers the question about a duplicate.
     private static async Task<IResult> ApproveAsync(
-        Guid id, ApproveRequest? request, AppDbContext db, InvoiceService invoices, CancellationToken ct)
+        Guid id, ApproveRequest request, AppDbContext db, InvoiceService invoices, CancellationToken ct)
     {
         var invoice = await db.Invoices.Include(i => i.Lines).SingleOrDefaultAsync(i => i.Id == id, ct);
         if (invoice is null)
@@ -221,9 +223,9 @@ public static class InvoiceEndpoints
             return TypedResults.NotFound();
         }
 
-        if (invoice.Status != InvoiceStatus.NeedsReview)
+        if (WhyNotChangeable(invoice, request.Version) is { } refusal)
         {
-            return NoLongerChangeable();
+            return refusal;
         }
 
         var (problems, duplicateOfApproved) = await invoices.CheckAsync(invoice, ct);
@@ -235,7 +237,7 @@ public static class InvoiceEndpoints
                 extensions: new Dictionary<string, object?> { ["problems"] = problems });
         }
 
-        if (duplicateOfApproved && request?.ConfirmDuplicate != true)
+        if (duplicateOfApproved && !request.ConfirmDuplicate)
         {
             return TypedResults.Problem(
                 title: "An approved invoice from this supplier already has this number.",
@@ -250,7 +252,8 @@ public static class InvoiceEndpoints
         });
     }
 
-    private static async Task<IResult> RejectAsync(Guid id, AppDbContext db, InvoiceService invoices, CancellationToken ct)
+    private static async Task<IResult> RejectAsync(
+        Guid id, RejectRequest request, AppDbContext db, InvoiceService invoices, CancellationToken ct)
     {
         var invoice = await db.Invoices.Include(i => i.Lines).SingleOrDefaultAsync(i => i.Id == id, ct);
         if (invoice is null)
@@ -258,9 +261,9 @@ public static class InvoiceEndpoints
             return TypedResults.NotFound();
         }
 
-        if (invoice.Status != InvoiceStatus.NeedsReview)
+        if (WhyNotChangeable(invoice, request.Version) is { } refusal)
         {
-            return NoLongerChangeable();
+            return refusal;
         }
 
         return await UnlessChangedAsync(async () =>
@@ -270,8 +273,18 @@ public static class InvoiceEndpoints
         });
     }
 
-    private static IResult NoLongerChangeable() => TypedResults.Problem(
-        title: "This invoice can no longer be changed.", statusCode: StatusCodes.Status409Conflict);
+    /// <summary>
+    /// The answer to a person who may not change or decide on the invoice: it is not waiting for review, or it is no
+    /// longer the version that person has seen. Null when nothing is in the way. Asked before anything is said about
+    /// the values, and a change after it is noticed when the invoice is saved.
+    /// </summary>
+    private static ProblemHttpResult? WhyNotChangeable(Invoice invoice, uint? seenVersion) => invoice.Status switch
+    {
+        InvoiceStatus.NeedsReview => invoice.Version == seenVersion ? null : ChangedMeanwhile(),
+        InvoiceStatus.Processing => Conflict("This invoice is still being read."),
+        InvoiceStatus.Failed => Conflict("This invoice could not be read. Send it again or type it in by hand first."),
+        _ => Conflict("This invoice can no longer be changed."),
+    };
 
     private static void CheckDate(Dictionary<string, string[]> errors, string name, DateOnly? date)
     {

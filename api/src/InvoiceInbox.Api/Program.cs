@@ -29,7 +29,16 @@ builder.Services.AddHttpClient<IInvoiceReader, N8nInvoiceReader>()
     .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
 builder.Services.AddScoped<InvoiceService>();
 
-builder.Services.AddProblemDetails();
+// Validation errors name a field as the JSON does, for example lines[0].description. The framework uses the C# names.
+builder.Services.AddProblemDetails(options => options.CustomizeProblemDetails = context =>
+{
+    if (context.ProblemDetails is HttpValidationProblemDetails invalid)
+    {
+        invalid.Errors = invalid.Errors.ToDictionary(
+            error => string.Join('.', error.Key.Split('.').Select(JsonNamingPolicy.CamelCase.ConvertName)),
+            error => error.Value);
+    }
+});
 builder.Services.AddValidation();
 builder.Services.ConfigureHttpJsonOptions(options =>
     options.SerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase)));

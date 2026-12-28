@@ -23,28 +23,59 @@ public sealed record StatusCountsDto(int Processing, int NeedsReview, int Approv
 
 public sealed record InvoiceListDto(IReadOnlyList<InvoiceSummaryDto> Items, StatusCountsDto Counts);
 
-public sealed record LineDto(
-    [MaxLength(FieldRules.DescriptionMax)] string? Description,
-    [Range(-(double)FieldRules.QuantityMax, (double)FieldRules.QuantityMax)] decimal? Quantity,
-    [Range(-(double)FieldRules.MoneyMax, (double)FieldRules.MoneyMax)] decimal? UnitPrice,
-    [Range(-(double)FieldRules.MoneyMax, (double)FieldRules.MoneyMax)] decimal? Amount);
+/// <summary>What is said about a field that cannot be accepted. {1} is the limit of the field.</summary>
+internal static class FieldMessages
+{
+    public const string TooLong = "Use at most {1} characters.";
+    public const string TooManyLines = "An invoice can have at most {1} lines.";
+    public const string Currency = "Use a three-letter currency code.";
+    public const string NoVersion = "The version of the invoice is missing.";
+}
 
-/// <summary>The fields of an invoice as the person who reviews it saves them.</summary>
+/// <summary>
+/// Refuses a number further from zero than the maximum. Compared as decimals: a double cannot tell the maximum from
+/// the numbers just above it.
+/// </summary>
+public abstract class NumberLimitAttribute(decimal max) : ValidationAttribute("The number is too large.")
+{
+    public override bool IsValid(object? value) => value is not decimal number || Math.Abs(number) <= max;
+}
+
+public sealed class MoneyLimitAttribute() : NumberLimitAttribute(FieldRules.MoneyMax);
+
+public sealed class QuantityLimitAttribute() : NumberLimitAttribute(FieldRules.QuantityMax);
+
+public sealed record LineDto(
+    [MaxLength(FieldRules.DescriptionMax, ErrorMessage = FieldMessages.TooLong)] string? Description,
+    [QuantityLimit] decimal? Quantity,
+    [MoneyLimit] decimal? UnitPrice,
+    [MoneyLimit] decimal? Amount);
+
+/// <summary>The fields of an invoice as the person who reviews it saves them, and the version that person has seen.</summary>
 public sealed record InvoiceFieldsDto(
-    [MaxLength(FieldRules.SupplierNameMax)] string? SupplierName,
-    [MaxLength(FieldRules.InvoiceNumberMax)] string? InvoiceNumber,
+    [Required(ErrorMessage = FieldMessages.NoVersion)] uint? Version,
+    [MaxLength(FieldRules.SupplierNameMax, ErrorMessage = FieldMessages.TooLong)] string? SupplierName,
+    [MaxLength(FieldRules.InvoiceNumberMax, ErrorMessage = FieldMessages.TooLong)] string? InvoiceNumber,
     DateOnly? InvoiceDate,
     DateOnly? DueDate,
-    [RegularExpression("^[A-Za-z]{3}$")] string? Currency,
-    [MaxLength(FieldRules.MaxLines)] List<LineDto?>? Lines,
-    [Range(-(double)FieldRules.MoneyMax, (double)FieldRules.MoneyMax)] decimal? Subtotal,
-    [Range(-(double)FieldRules.MoneyMax, (double)FieldRules.MoneyMax)] decimal? Tax,
-    [Range(-(double)FieldRules.MoneyMax, (double)FieldRules.MoneyMax)] decimal? Total);
+    [RegularExpression("^[A-Za-z]{3}$", ErrorMessage = FieldMessages.Currency)] string? Currency,
+    [MaxLength(FieldRules.MaxLines, ErrorMessage = FieldMessages.TooManyLines)] List<LineDto?>? Lines,
+    [MoneyLimit] decimal? Subtotal,
+    [MoneyLimit] decimal? Tax,
+    [MoneyLimit] decimal? Total);
 
-/// <summary>The yes to approving a second invoice with the number of an approved one.</summary>
-public sealed record ApproveRequest(bool ConfirmDuplicate = false);
+/// <summary>Approves the version a person has seen.</summary>
+/// <param name="ConfirmDuplicate">The yes to approving a second invoice with the number of an approved one.</param>
+public sealed record ApproveRequest(
+    [Required(ErrorMessage = FieldMessages.NoVersion)] uint? Version, bool ConfirmDuplicate = false);
 
-/// <summary>Everything about one invoice. The first fields are those of the summary.</summary>
+/// <summary>Rejects the version a person has seen.</summary>
+public sealed record RejectRequest([Required(ErrorMessage = FieldMessages.NoVersion)] uint? Version);
+
+/// <summary>
+/// Everything about one invoice. The first fields are those of the summary. A change sends the version back, so that
+/// nobody decides on or overwrites what they have not seen.
+/// </summary>
 public sealed record InvoiceDetailDto(
     Guid Id,
     InvoiceStatus Status,
@@ -65,4 +96,5 @@ public sealed record InvoiceDetailDto(
     IReadOnlyList<Problem> Problems,
     bool CanApprove,
     bool NeedsDuplicateConfirmation,
-    bool EnteredByHand);
+    bool EnteredByHand,
+    uint Version);
