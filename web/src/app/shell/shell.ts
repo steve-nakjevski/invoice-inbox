@@ -19,8 +19,11 @@ import { Session } from '../core/session';
         <button matButton type="button" (click)="signOut()">Sign out</button>
       </mat-toolbar>
     </header>
-    <main>
-      <router-outlet #outlet="outlet" (activate)="wide.set(!!outlet.activatedRouteData['wide'])" />
+    <main #main tabindex="-1">
+      <router-outlet
+        #outlet="outlet"
+        (activate)="opened(main, !!outlet.activatedRouteData['wide'])"
+      />
     </main>
   `,
   host: { '[class.wide]': 'wide()' },
@@ -73,6 +76,7 @@ import { Session } from '../core/session';
       max-width: 1200px;
       margin: 0 auto;
       padding: 32px 16px 48px;
+      outline: none;
     }
 
     :host(.wide) main {
@@ -103,6 +107,17 @@ export class Shell {
   protected readonly wide = signal(false);
   private readonly router = inject(Router);
   private readonly snackBar = inject(MatSnackBar);
+
+  protected opened(main: HTMLElement, wide: boolean): void {
+    this.wide.set(wide);
+    // What was pressed on the page before is gone, and the keyboard would start at the top again.
+    const focusIsLost = document.activeElement === document.body;
+    // Together with the shell itself, the page only opens once the navigation is over.
+    const navigation = this.router.currentNavigation() ?? this.router.lastSuccessfulNavigation();
+    if (focusIsLost && navigation?.previousNavigation) {
+      main.focus({ preventScroll: true });
+    }
+  }
 
   protected async signOut(): Promise<void> {
     try {

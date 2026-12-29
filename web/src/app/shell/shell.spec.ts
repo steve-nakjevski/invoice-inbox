@@ -1,11 +1,15 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
 import { Session } from '../core/session';
 import { Shell } from './shell';
 
-@Component({ template: '' })
+@Component({ template: '<button>On the page</button>' })
 class Page {}
+
+@Component({ template: '<button>On the other page</button>' })
+class OtherPage {}
 
 describe('Shell', () => {
   it('shows the signed-in email and a "Sign out" button that calls signOut()', async () => {
@@ -98,7 +102,7 @@ describe('Shell', () => {
     TestBed.configureTestingModule({
       providers: [
         provideRouter([
-          { path: 'list', component: Page },
+          { path: 'list', component: OtherPage },
           { path: 'review', component: Page, data: { wide: true } },
         ]),
         { provide: Session, useValue: { email: signal('demo@example.com') } },
@@ -114,5 +118,57 @@ describe('Shell', () => {
     await TestBed.inject(Router).navigateByUrl('/list');
     await fixture.whenStable();
     expect(shell.classList).not.toContain('wide');
+  });
+
+  it('moves a lost keyboard focus into the new page, but not when the app opens', async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([
+          { path: 'list', component: Page },
+          { path: 'review', component: OtherPage },
+        ]),
+        { provide: Session, useValue: { email: signal('demo@example.com') } },
+      ],
+    });
+    const fixture = TestBed.createComponent(Shell);
+    const shell: HTMLElement = fixture.nativeElement;
+    const open = async (url: string) => {
+      await TestBed.inject(Router).navigateByUrl(url);
+      await fixture.whenStable();
+    };
+
+    await open('/list');
+    expect(document.activeElement).toBe(document.body);
+
+    shell.querySelector<HTMLElement>('main button')!.focus();
+    await open('/review');
+    expect(document.activeElement).toBe(shell.querySelector('main'));
+
+    const link = shell.querySelector<HTMLElement>('header a')!;
+    link.focus();
+    await open('/list');
+    expect(document.activeElement).toBe(link);
+  });
+
+  it('moves the keyboard focus into the page after signing in, but not when the app opens', async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([
+          { path: 'sign-in', component: OtherPage },
+          { path: '', component: Shell, children: [{ path: 'list', component: Page }] },
+        ]),
+        { provide: Session, useValue: { email: signal('demo@example.com') } },
+      ],
+    });
+    const harness = await RouterTestingHarness.create('/list');
+    await harness.fixture.whenStable();
+    expect(document.activeElement).toBe(document.body);
+
+    await harness.navigateByUrl('/sign-in');
+    harness.fixture.nativeElement.querySelector('button').focus();
+    await harness.navigateByUrl('/list');
+    await harness.fixture.whenStable();
+
+    expect(document.activeElement?.tagName).toBe('MAIN');
   });
 });

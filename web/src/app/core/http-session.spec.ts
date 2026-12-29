@@ -157,6 +157,34 @@ describe('HttpSession', () => {
     expect(session.email()).toBeNull();
   });
 
+  it('remembers that the session ended by itself, until the person has signed in again', async () => {
+    await signInAnswered(204);
+    expect(session.expired()).toBe(false);
+
+    session.expire();
+    // Another request that was under way gets the same answer.
+    session.expire();
+    expect(session.expired()).toBe(true);
+
+    await signInAnswered(401);
+    expect(session.expired()).toBe(true);
+    await signInAnswered(204);
+    expect(session.expired()).toBe(false);
+  });
+
+  it('does not count as ended by itself without a sign-in, or after signing out', async () => {
+    const restored = session.restore();
+    server.expectOne('/api/auth/me').flush(null, { status: 401, statusText: 'Unauthorized' });
+    await restored;
+    expect(session.expired()).toBe(false);
+
+    await signInAnswered(204);
+    await signOutAnswered(204);
+    // The answer to a request from before the sign-out.
+    session.expire();
+    expect(session.expired()).toBe(false);
+  });
+
   it('is not a demo and refuses enterDemo()', async () => {
     expect(session.isDemo).toBe(false);
     await expect(session.enterDemo()).rejects.toThrow();

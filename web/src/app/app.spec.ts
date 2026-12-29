@@ -13,7 +13,7 @@ describe('App', () => {
     TestBed.configureTestingModule({
       providers: [
         provideRouter(routes),
-        { provide: Session, useValue: { email: signal(email) } },
+        { provide: Session, useValue: { email: signal(email), expired: signal(false) } },
         { provide: InvoiceStore, useValue: new FakeInvoiceStore() },
       ],
     });

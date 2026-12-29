@@ -12,8 +12,10 @@ const whoAmITimeoutMs = 10_000;
 export class HttpSession extends Session {
   private readonly http = inject(HttpClient);
   private readonly currentEmail = signal<string | null>(null);
+  private readonly endedByItself = signal(false);
 
   override readonly email = this.currentEmail.asReadonly();
+  override readonly expired = this.endedByItself.asReadonly();
   override readonly isDemo = false;
 
   override async restore(): Promise<void> {
@@ -33,6 +35,7 @@ export class HttpSession extends Session {
     }
     // The login answer does not say how the server knows the address.
     this.currentEmail.set(await this.askWhoIsSignedIn().catch(() => email.trim()));
+    this.endedByItself.set(false);
     return 'ok';
   }
 
@@ -49,6 +52,10 @@ export class HttpSession extends Session {
   }
 
   override expire(): void {
+    // A late answer to somebody who has signed out in the meantime is no news.
+    if (this.currentEmail() !== null) {
+      this.endedByItself.set(true);
+    }
     this.currentEmail.set(null);
   }
 
