@@ -1,5 +1,6 @@
 import { Component, inject } from '@angular/core';
 import { MatButton } from '@angular/material/button';
+import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatToolbar } from '@angular/material/toolbar';
 import { Router, RouterOutlet } from '@angular/router';
 import { Session } from '../core/session';
@@ -49,9 +50,15 @@ import { Session } from '../core/session';
 export class Shell {
   protected readonly session = inject(Session);
   private readonly router = inject(Router);
+  private readonly snackBar = inject(MatSnackBar);
 
   protected async signOut(): Promise<void> {
-    await this.session.signOut();
+    try {
+      await this.session.signOut();
+    } catch {
+      this.snackBar.open('Signing out did not work. Please try again.', 'Close');
+      return;
+    }
     await this.router.navigateByUrl('/sign-in');
   }
 }

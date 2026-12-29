@@ -29,4 +29,24 @@ describe('Shell', () => {
     expect(signOut).toHaveBeenCalledOnce();
     expect(navigate).toHaveBeenCalledExactlyOnceWith('/sign-in');
   });
+
+  it('says so and stays when signing out does not work', async () => {
+    const signOut = vi.fn<Session['signOut']>().mockRejectedValue(new Error('No answer'));
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        { provide: Session, useValue: { email: signal('demo@example.com'), signOut } },
+      ],
+    });
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl');
+    const fixture = TestBed.createComponent(Shell);
+    await fixture.whenStable();
+
+    (fixture.nativeElement as HTMLElement).querySelector('button')!.click();
+
+    await vi.waitFor(() =>
+      expect(document.body.textContent).toContain('Signing out did not work. Please try again.'),
+    );
+    expect(navigate).not.toHaveBeenCalled();
+  });
 });

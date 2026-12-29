@@ -9,6 +9,7 @@ export abstract class Session {
   /** Asks the server who is signed in. Never rejects. */
   abstract restore(): Promise<void>;
   abstract signIn(email: string, password: string): Promise<SignInResult>;
+  /** Rejects when it did not work; the person is then still signed in. */
   abstract signOut(): Promise<void>;
 
   /** Forgets who is signed in, without calling the server. For when the server no longer knows. */
