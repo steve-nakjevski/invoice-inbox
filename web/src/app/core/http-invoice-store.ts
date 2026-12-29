@@ -175,9 +175,14 @@ function firstMessages(errors: unknown): Record<string, string> | undefined {
     return undefined;
   }
   return Object.fromEntries(
-    Object.entries(errors as Record<string, string[]>).map(([field, messages]) => [
-      field,
-      messages[0],
-    ]),
+    Object.entries(errors)
+      .filter(([, messages]) => isListOfTexts(messages))
+      .map(([field, messages]) => [field, messages[0]]),
+  );
+}
+
+function isListOfTexts(value: unknown): boolean {
+  return (
+    Array.isArray(value) && value.length > 0 && value.every((entry) => typeof entry === 'string')
   );
 }

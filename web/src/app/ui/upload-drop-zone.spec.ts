@@ -94,10 +94,17 @@ describe('UploadDropZone', () => {
   });
 
   it('says "Uploading…" and takes no file while disabled', async () => {
+    // There from the start and not part of the label, or a screen reader would not read it out loud.
+    const status = page.querySelector('[role=status]')!;
+    expect(status.textContent.trim()).toBe('');
+    expect(status.closest('label')).toBeNull();
+
     fixture.componentRef.setInput('disabled', true);
     await fixture.whenStable();
 
-    expect(page.querySelector('[role=status]')!.textContent).toContain('Uploading…');
+    expect(status.textContent).toContain('Uploading…');
+    expect(page.contains(status)).toBe(true);
+    expect(zone().textContent).toContain('Uploading…');
     expect(input().getAttribute('aria-disabled')).toBe('true');
     const click = new MouseEvent('click', { cancelable: true });
     input().dispatchEvent(click);

@@ -24,6 +24,7 @@ class ReviewScreen {}
 describe('InvoiceList', () => {
   const pdf = new File(['%PDF-1.7'], 'invoice.pdf', { type: 'application/pdf' });
   const didNotWork = new StoreError('other', 'That did not work. Please try again.');
+  const noInvoices = { processing: 0, needsReview: 0, approved: 0, rejected: 0, failed: 0 };
   let store: FakeInvoiceStore;
   let harness: RouterTestingHarness;
 
@@ -180,6 +181,27 @@ describe('InvoiceList', () => {
     expect(address()).toBe('/invoices/abc');
   });
 
+  it.each([{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }])(
+    'stays on the list after a click on a row with %o',
+    async (keys) => {
+      await open('/invoices', anInvoice({ id: 'abc' }));
+      rows()[0].cells[3].dispatchEvent(new MouseEvent('click', { bubbles: true, ...keys }));
+      await settled();
+      expect(address()).toBe('/invoices');
+    },
+  );
+
+  it('stays on the list when text in a row was selected with the mouse', async () => {
+    await open('/invoices', anInvoice({ id: 'abc' }));
+    getSelection()!.selectAllChildren(rows()[0].cells[1]);
+    await press(rows()[0].cells[1]);
+    expect(address()).toBe('/invoices');
+
+    getSelection()!.removeAllRanges();
+    await press(rows()[0].cells[1]);
+    expect(address()).toBe('/invoices/abc');
+  });
+
   it('uploads a dropped PDF and shows "Invoice received. Reading it now…"', async () => {
     await open();
     await drop(pdf);
@@ -245,12 +267,16 @@ describe('InvoiceList', () => {
     await vi.advanceTimersByTimeAsync(100);
     expect(store.list).toHaveBeenCalledTimes(2);
 
-    store.invoices = [anInvoice({ id: 'new' }), anInvoice({ id: 'old' })];
+    store.invoices = [
+      anInvoice({ id: 'new' }),
+      anInvoice({ id: 'old', supplierName: 'Corrected Ltd', total: 7 }),
+    ];
     await vi.advanceTimersByTimeAsync(3_100);
     expect(store.list).toHaveBeenCalledTimes(3);
     expect(rows()).toHaveLength(2);
     // The same element: a row keeps the focus when the list loads again.
     expect(rows()[1]).toBe(row);
+    expect([cells(1)[0], cells(1)[3]]).toEqual(['Corrected Ltd', '7.00 EUR']);
 
     await vi.advanceTimersByTimeAsync(30_000);
     expect(store.list).toHaveBeenCalledTimes(3);
@@ -305,8 +331,19 @@ describe('InvoiceList', () => {
     const answer = new Subject<Answer>();
     store.list.mockReturnValueOnce(answer);
     await open();
-    expect(text(page().querySelector('.loading[role=status]')!)).toBe('Loading invoices…');
+    const status = page().querySelector('section [role=status]')!;
+    expect(text(status)).toBe('Loading invoices…');
     expect(page().textContent).not.toContain('Nothing here yet.');
+
+    // The same element says it again for another tab: a screen reader only reads changes out loud.
+    answer.next({ items: [], counts: { ...noInvoices } });
+    answer.complete();
+    await settled();
+    expect(text(status)).toBe('');
+    store.list.mockReturnValueOnce(new Subject<Answer>());
+    await press(tabs()[1]);
+    expect(page().contains(status)).toBe(true);
+    expect(text(status)).toBe('Loading invoices…');
   });
 
   it('offers "Try again" when the first load fails', async () => {
@@ -403,6 +440,60 @@ describe('InvoiceList', () => {
     expect(address()).toBe('/invoices/abc');
   });
 
+  describe('when the button with the keyboard focus goes away', () => {
+    const failed = ['a', 'b', 'c'].map((id) => aFailedInvoice({ id }));
+
+    async function retry(row: number): Promise<void> {
+      const retry = rows()[row].querySelector('button')!;
+      retry.focus();
+      await press(retry);
+    }
+
+    it('moves on to the next row after "Retry"', async () => {
+      await open('/invoices?status=failed', ...failed);
+      await retry(1);
+      expect(rows()).toHaveLength(2);
+      expect(document.activeElement).toBe(page().querySelector('#invoice-c'));
+    });
+
+    it('moves on to the open tab after "Retry" in the last row', async () => {
+      await open('/invoices?status=failed', ...failed);
+      await retry(2);
+      expect(document.activeElement).toBe(tabs()[2]);
+    });
+
+    it('stays in the row when only the button goes', async () => {
+      const stuck = aProcessingInvoice({ id: 'stuck', canRetry: true });
+      await open('/invoices?status=processing', stuck, aProcessingInvoice({ id: 'new' }));
+      await retry(0);
+      expect(document.activeElement).toBe(page().querySelector('#invoice-stuck'));
+    });
+
+    it('keeps the focus on "Retry" when the invoice stays', async () => {
+      await open('/invoices?status=failed', ...failed);
+      store.retry.mockReturnValue(throwError(() => didNotWork));
+      await retry(1);
+      expect(document.activeElement).toBe(rows()[1].querySelector('button'));
+    });
+
+    it('moves on to the open tab after "Try again"', async () => {
+      store.list.mockReturnValueOnce(throwError(() => didNotWork));
+      await open('/invoices', anInvoice());
+      button('Try again').focus();
+      await press(button('Try again'));
+      expect(document.activeElement).toBe(tabs()[0]);
+    });
+  });
+
+  it('leaves it to the sign-in page to say that the session has ended', async () => {
+    await open('/invoices?status=failed', aFailedInvoice());
+    store.retry.mockReturnValue(
+      throwError(() => new StoreError('signedOut', 'You are signed out. Sign in again.')),
+    );
+    await press(button('Retry'));
+    expect(document.querySelector('mat-snack-bar-container')).toBeNull();
+  });
+
   describe('when the page is left while an action runs', () => {
     /** Opens another invoice, and returns how often the list had been loaded by then. */
     async function leave(): Promise<number> {
@@ -457,6 +548,52 @@ describe('InvoiceList', () => {
     });
   });
 
+  describe('when somebody has come back to the list while something still runs', () => {
+    async function leaveAndComeBack(): Promise<void> {
+      await harness.navigateByUrl('/invoices/other');
+      await harness.navigateByUrl('/invoices?status=processing');
+      await settled();
+      expect(rows()).toHaveLength(0);
+    }
+
+    it('shows the invoice once its upload has ended', async () => {
+      const upload = new Subject<InvoiceSummary>();
+      store.upload.mockReturnValue(upload);
+      await open();
+      await drop(pdf);
+      await leaveAndComeBack();
+
+      const received = aProcessingInvoice();
+      store.invoices = [received];
+      upload.next(received);
+      upload.complete();
+      await settled();
+      expect(rows()).toHaveLength(1);
+    });
+
+    it.each(['Retry', 'Type it in'])('loads the list again once "%s" has ended', async (name) => {
+      const answer = new Subject<InvoiceDetail>();
+      store.retry.mockReturnValue(answer);
+      store.enterByHand.mockReturnValue(answer);
+      await open('/invoices?status=failed', aFailedInvoice());
+      await press(button(name));
+      await leaveAndComeBack();
+
+      const changed = aProcessingInvoice();
+      store.invoices = [changed];
+      answer.next(changed);
+      answer.complete();
+      await settled();
+      expect(rows()).toHaveLength(1);
+      expect(address()).toBe('/invoices?status=processing');
+    });
+  });
+
+  it('offers no export while nothing is approved', async () => {
+    await open('/invoices?status=approved', anInvoice());
+    expect(button('Export approved (CSV)').disabled).toBe(true);
+  });
+
   it('calls exportCsv from the Approved tab', async () => {
     await open('/invoices', anInvoice({ status: 'approved' }));
     expect(button('Export approved (CSV)')).toBeUndefined();
@@ -475,5 +612,18 @@ describe('InvoiceList', () => {
     expect(store.addSample).toHaveBeenCalledOnce();
     await message('Invoice received. Reading it now…');
     expect(text(tabs()[1])).toBe('Processing 1');
+  });
+
+  it('adds one sample invoice at a time, and the button keeps the focus', async () => {
+    store.canUploadFiles = false;
+    store.addSample.mockReturnValue(new Subject<InvoiceSummary>());
+    await open();
+    const add = button('Add a sample invoice');
+    add.focus();
+    await press(add);
+    await press(add);
+    expect(store.addSample).toHaveBeenCalledOnce();
+    expect(add.getAttribute('aria-disabled')).toBe('true');
+    expect(add.disabled).toBe(false);
   });
 });

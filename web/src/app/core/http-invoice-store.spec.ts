@@ -219,6 +219,21 @@ describe('HttpInvoiceStore', () => {
       expect((await failure(save(), 400, 'Bad Request')).fieldErrors).toBeUndefined();
     });
 
+    it('400 on save keeps only what is a list of texts', async () => {
+      const errors = {
+        total: ['The number is too large.'],
+        tax: [],
+        currency: 'Not a list',
+        subtotal: null,
+        lines: [{ message: 'Not a text' }],
+      };
+      const error = await failure(save(), 400, { errors });
+      expect(error.kind).toBe('invalid');
+      expect(error.fieldErrors).toEqual({ total: 'The number is too large.' });
+
+      expect((await failure(save(), 400, { errors: ['No.'] })).fieldErrors).toEqual({});
+    });
+
     it('400 anywhere else is "other"', async () => {
       const error = await failure(approve(), 400, { errors: { version: ['Missing.'] } });
       expect(error.kind).toBe('other');

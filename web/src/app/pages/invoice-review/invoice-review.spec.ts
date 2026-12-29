@@ -5,13 +5,14 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { NEVER, of, Subject, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import {
   aFailedInvoice,
   anInvoice,
   aProcessingInvoice,
   FakeInvoiceStore,
 } from '../../../testing/fake-invoice-store';
+import { INVOICES_CHANGED } from '../../core/invoices-changed';
 import { InvoiceStore } from '../../core/invoice-store';
 import { InvoiceDetail, InvoiceSummary, Problem, StoreError } from '../../core/models';
 import { InvoiceReview } from './invoice-review';
@@ -224,6 +225,16 @@ describe('InvoiceReview', () => {
     for (const problem of [noNumber, wrongTotal, newSupplier]) {
       expect(summary()).toContain(problem.message);
     }
+  });
+
+  it('leaves it to the summary to read the problems out loud, so that each is heard once', async () => {
+    await open(anInvoice({ canApprove: false, problems: [wrongTotal] }));
+
+    const note = field('Total').querySelector('app-problem-note')!;
+    expect(note.closest('[aria-live], [role=status], [role=alert]')).toBeNull();
+    expect(page().querySelector('app-problem-list')!.getAttribute('role')).toBe('status');
+    // Read out with the field itself.
+    expect(control('Total').getAttribute('aria-describedby')).toBe(note.parentElement!.id);
   });
 
   it('shows a line problem under that line (field "lines[1].amount")', async () => {
@@ -457,6 +468,9 @@ describe('InvoiceReview', () => {
 
     expect(page().textContent).toContain('Could not reach the invoice reader.');
     expect(buttons()).toEqual(['Retry', 'Type it in', 'Reject']);
+    // The file name stands in for the supplier, so it is not needed a second time.
+    expect(text(page().querySelector('h1')!)).toBe('invoice.pdf');
+    expect(text(page().querySelector('header p')!)).toBe('Received 28 Dec 2026Upload');
     expect(page().querySelector('input')).toBeNull();
     expect(page().querySelector('iframe')).not.toBeNull();
   });
@@ -610,6 +624,28 @@ describe('InvoiceReview', () => {
     await message('Some values cannot be saved. Correct the marked fields.');
   });
 
+  it('marks a half-typed date and does not save it as an empty one', async () => {
+    await open(anInvoice({ dueDate: '2027-01-21' }));
+    const date = control('Due date');
+    // What a browser does with "21.01.": the value is empty, and only the validity tells.
+    const badInput = vi.spyOn(date, 'validity', 'get');
+    badInput.mockReturnValue({ badInput: true } as ValidityState);
+    await type('Due date', '');
+    expect(notes('Due date')).toEqual(['Enter the whole date, or clear it.']);
+
+    await press('Save and check');
+    expect(store.save).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(date);
+    await message('Some values cannot be saved. Correct the marked fields.');
+
+    // Cleared on purpose, it is saved as empty.
+    badInput.mockReturnValue({ badInput: false } as ValidityState);
+    await type('Due date', '');
+    expect(notes('Due date')).toEqual([]);
+    await press('Save and check');
+    expect(store.save.mock.lastCall![2].dueDate).toBeNull();
+  });
+
   it('marks what the store refuses under its field, and the rest in the summary', async () => {
     await open(anInvoice());
     store.save.mockReturnValueOnce(
@@ -619,6 +655,7 @@ describe('InvoiceReview', () => {
             currency: 'Use a real currency code.',
             'lines[0].quantity': 'The number is too large.',
             lines: 'Too many lines.',
+            'lines[0]': 'This line cannot be saved.',
             somethingElse: 'This is not on the form.',
           }),
       ),
@@ -631,7 +668,10 @@ describe('InvoiceReview', () => {
     expect(notes('Quantity', lines()[0])).toEqual(['The number is too large.']);
     expect(text(page().querySelector('app-review-lines')!)).toContain('Too many lines.');
     expect(summary()).toContain('Too many lines.');
+    expect(summary()).toContain('This line cannot be saved.');
     expect(summary()).toContain('This is not on the form.');
+    // What stands under its field is not said twice.
+    expect(summary()).not.toContain('Use a real currency code.');
     expect(control('Total').value).toBe('7');
     await message('Some values cannot be saved. Correct the marked fields.');
 
@@ -687,6 +727,96 @@ describe('InvoiceReview', () => {
     await type('Supplier', 'Mine');
     await press('Save and check');
     expect(store.save).toHaveBeenLastCalledWith('one', 2, expect.anything());
+  });
+
+  it('does not approve what was changed elsewhere, and shows the latest version', async () => {
+    await open(anInvoice());
+    store.invoices = [anInvoice({ supplierName: 'Changed Elsewhere Ltd', version: 2 })];
+    await press('Approve');
+
+    await message('The invoice was changed in the meantime.');
+    expect(address()).toBe('/invoices/one');
+    expect(store.invoices[0].status).toBe('needsReview');
+    expect(values(['Supplier'])).toEqual(['Changed Elsewhere Ltd']);
+
+    await press('Approve');
+    expect(store.approve).toHaveBeenLastCalledWith('one', 2, false);
+    expect(address()).toBe('/invoices');
+  });
+
+  it('does not reject what was changed elsewhere, and shows the latest version', async () => {
+    await open(anInvoice());
+    store.invoices = [
+      anInvoice({ supplierName: 'Changed Elsewhere Ltd', status: 'approved', version: 2 }),
+    ];
+    await press('Reject');
+    await answer('Reject');
+
+    await message('The invoice was changed in the meantime.');
+    expect(address()).toBe('/invoices/one');
+    expect(store.invoices[0].status).toBe('approved');
+    expect(text(page().querySelector('app-status-chip')!)).toBe('Approved');
+    expect(values(['Supplier'])).toEqual(['Changed Elsewhere Ltd']);
+    expect(buttons()).toEqual([]);
+  });
+
+  describe('when the latest version cannot be loaded', () => {
+    const couldNotLoad = 'The latest version of this invoice could not be loaded.';
+    const alert = () => page().querySelector('[role=alert]');
+
+    it('says so above the card after a conflict, with "Try again"', async () => {
+      vi.useFakeTimers();
+      await open(anInvoice());
+      store.invoices = [anInvoice({ supplierName: 'Changed Elsewhere Ltd', version: 2 })];
+      store.get.mockReturnValueOnce(fails()).mockReturnValueOnce(fails());
+      await press('Approve');
+      expect(text(alert()!)).toContain(couldNotLoad);
+      expect(values(['Supplier'])).toEqual(['Example Paper Ltd']);
+      const shown = alert();
+
+      // Still the same element, so that it is not read out again and again.
+      await vi.advanceTimersByTimeAsync(3_050);
+      expect(store.get).toHaveBeenCalledTimes(3);
+      expect(alert()).toBe(shown);
+
+      button('Try again').focus();
+      await press('Try again');
+      expect(store.get).toHaveBeenCalledTimes(4);
+      expect(alert()).toBeNull();
+      expect(values(['Supplier'])).toEqual(['Changed Elsewhere Ltd']);
+      expect(isDisabled('Approve')).toBe(false);
+      expect(document.activeElement).toBe(page().querySelector('section'));
+    });
+
+    it('says so while the invoice is being read, until an answer comes', async () => {
+      vi.useFakeTimers();
+      await open(aProcessingInvoice());
+      expect(alert()).toBeNull();
+      store.get.mockReturnValueOnce(fails());
+      await vi.advanceTimersByTimeAsync(3_050);
+      expect(text(alert()!)).toContain(couldNotLoad);
+      expect(page().textContent).toContain('Reading it now…');
+
+      await vi.advanceTimersByTimeAsync(3_050);
+      expect(alert()).toBeNull();
+    });
+  });
+
+  it('starts afresh for another invoice', async () => {
+    harness = await RouterTestingHarness.create('/invoices/unknown');
+    await settled();
+    expect(text(page().querySelector('[role=alert]')!)).toContain('This invoice was not found.');
+
+    const slow = new Subject<InvoiceDetail>();
+    store.get.mockReturnValueOnce(slow);
+    await harness.navigateByUrl('/invoices/one');
+    await settled();
+    expect(page().querySelector('[role=alert]')).toBeNull();
+    expect(page().textContent).toContain('Loading the invoice…');
+
+    slow.next(anInvoice());
+    await settled();
+    expect(values(['Supplier'])).toEqual(['Example Paper Ltd']);
   });
 
   it('keeps what was typed when saving does not work', async () => {
@@ -760,7 +890,7 @@ describe('InvoiceReview', () => {
     expect(messages()).toEqual(['That did not work. Please try again.']);
   });
 
-  it('still says "You are signed out." on the sign-in page', async () => {
+  it('leaves it to the sign-in page to say that the session has ended', async () => {
     await open(anInvoice());
     // As the store does it: the way to the sign-in page has begun when the error arrives.
     store.approve.mockImplementationOnce(() => {
@@ -772,7 +902,7 @@ describe('InvoiceReview', () => {
 
     expect(address()).toBe('/sign-in');
     expect(page().textContent).toContain('Sign in');
-    expect(messages()).toEqual(['You are signed out. Sign in again.']);
+    expect(messages()).toEqual([]);
   });
 
   it('leaves the complaint of something else alone', async () => {
@@ -841,7 +971,9 @@ describe('InvoiceReview', () => {
     expect(address()).toBe('/invoices?status=approved');
   });
 
-  it('loads nothing when a retry ends after the page is left', async () => {
+  it('loads nothing when a retry ends after the page is left, but tells the open list', async () => {
+    let told = 0;
+    TestBed.inject(INVOICES_CHANGED).subscribe(() => told++);
     await open(aFailedInvoice());
     const slow = new Subject<InvoiceSummary>();
     store.retry.mockReturnValueOnce(slow);
@@ -851,6 +983,7 @@ describe('InvoiceReview', () => {
     slow.complete();
     await settled();
     expect(store.get).toHaveBeenCalledTimes(1);
+    expect(told).toBe(1);
   });
 
   it('builds the PDF address from fileUrl and offers "Open PDF in new tab"', async () => {
@@ -891,14 +1024,25 @@ describe('InvoiceReview', () => {
     expect(back.getAttribute('href')).toBe('/invoices');
 
     store.invoices = [anInvoice({ id: 'unknown' })];
+    button('Try again').focus();
     await press('Try again');
     expect(values(['Supplier'])).toEqual(['Example Paper Ltd']);
+    // The pressed button is gone.
+    expect(document.activeElement).toBe(back);
   });
 
-  it('says that it is loading until the first answer', async () => {
-    store.get.mockReturnValueOnce(NEVER);
-    await open(anInvoice());
-    expect(text(page().querySelector('[role=status]')!)).toBe('Loading the invoice…');
+  it('says that it is loading until the first answer, and then that it is being read', async () => {
+    const answer = new Subject<InvoiceDetail>();
+    store.get.mockReturnValueOnce(answer);
+    await open(aProcessingInvoice());
+    // One element all the time: a screen reader only reads changes out loud.
+    const status = page().querySelector('[role=status]')!;
+    expect(text(status)).toBe('Loading the invoice…');
+
+    answer.next(aProcessingInvoice());
+    await settled();
+    expect(page().contains(status)).toBe(true);
+    expect(text(status)).toBe('Reading it now…');
   });
 
   it('shows text from an invoice as text', async () => {

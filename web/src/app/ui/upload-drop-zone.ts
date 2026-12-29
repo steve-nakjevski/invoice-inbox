@@ -32,7 +32,7 @@ import { MatSnackBar } from '@angular/material/snack-bar';
         }
       </span>
       <span>
-        <span class="title" role="status">
+        <span class="title">
           @if (disabled()) {
             Uploading…
           } @else {
@@ -42,6 +42,7 @@ import { MatSnackBar } from '@angular/material/snack-bar';
         <span class="hint">One invoice at a time</span>
       </span>
     </label>
+    <span class="status" role="status">{{ disabled() ? 'Uploading…' : '' }}</span>
   `,
   styles: `
     label {
@@ -120,6 +121,12 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 
     .hint {
       color: var(--mat-sys-on-surface-variant);
+    }
+
+    /* Only for screen readers. */
+    .status {
+      position: absolute;
+      clip-path: inset(50%);
     }
   `,
 })

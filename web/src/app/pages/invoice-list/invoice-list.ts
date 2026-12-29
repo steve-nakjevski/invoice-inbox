@@ -1,5 +1,14 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
-import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
+import {
+  afterNextRender,
+  Component,
+  computed,
+  DestroyRef,
+  ElementRef,
+  inject,
+  Injector,
+  signal,
+} from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { MatButton } from '@angular/material/button';
 import { MatProgressSpinner } from '@angular/material/progress-spinner';
@@ -17,14 +26,15 @@ import {
   Observable,
   repeat,
   startWith,
-  Subject,
   switchMap,
   take,
   tap,
   timer,
 } from 'rxjs';
 import { InvoiceStore } from '../../core/invoice-store';
+import { INVOICES_CHANGED } from '../../core/invoices-changed';
 import { InvoiceStatus, InvoiceSummary, StoreError } from '../../core/models';
+import { LoadingRows } from '../../ui/loading-rows';
 import { statusNames } from '../../ui/status-chip';
 import { UploadDropZone } from '../../ui/upload-drop-zone';
 
@@ -54,6 +64,7 @@ const columns = ['supplier', 'number', 'date', 'total', 'received', 'source'];
   imports: [
     DatePipe,
     DecimalPipe,
+    LoadingRows,
     MatButton,
     MatProgressSpinner,
     MatTableModule,
@@ -68,7 +79,13 @@ const columns = ['supplier', 'number', 'date', 'total', 'received', 'source'];
         <p>Check what was read from each invoice, then approve or reject it.</p>
       </div>
       @if (!store.canUploadFiles) {
-        <button matButton="filled" type="button" [disabled]="adding()" (click)="addSample()">
+        <button
+          matButton="filled"
+          type="button"
+          disabledInteractive
+          [disabled]="adding()"
+          (click)="addSample()"
+        >
           Add a sample invoice
         </button>
       }
@@ -104,13 +121,21 @@ const columns = ['supplier', 'number', 'date', 'total', 'received', 'source'];
           }
         </nav>
         @if (status() === 'approved') {
-          <button matButton="outlined" type="button" (click)="store.exportCsv()">
+          <button
+            matButton="outlined"
+            type="button"
+            [disabled]="!counts()?.approved"
+            (click)="store.exportCsv()"
+          >
             Export approved (CSV)
           </button>
         }
       </div>
 
       <mat-tab-nav-panel #panel>
+        <p class="status" role="status">
+          {{ invoices() || loadFailed() ? '' : 'Loading invoices…' }}
+        </p>
         @if (invoices(); as invoices) {
           @if (invoices.length > 0) {
             <table
@@ -135,7 +160,7 @@ const columns = ['supplier', 'number', 'date', 'total', 'received', 'source'];
                     >
                   </div>
                   @if (invoice.status === 'processing') {
-                    <div class="note">Reading it now…</div>
+                    <div class="note reading">Reading it now…</div>
                   }
                   @if (invoice.status === 'failed' && invoice.failureReason) {
                     <div class="note reason">
@@ -247,10 +272,7 @@ const columns = ['supplier', 'number', 'date', 'total', 'received', 'source'];
             <button matButton="tonal" type="button" (click)="tryAgain()">Try again</button>
           </div>
         } @else {
-          <div class="loading" role="status">
-            <span>Loading invoices…</span>
-            <i></i><i></i><i></i><i></i>
-          </div>
+          <app-loading-rows />
         }
       </mat-tab-nav-panel>
     </section>
@@ -388,6 +410,11 @@ const columns = ['supplier', 'number', 'date', 'total', 'received', 'source'];
       font: var(--mat-sys-body-small);
     }
 
+    /* Under the name, not under the spinner. */
+    .reading {
+      padding-left: 28px;
+    }
+
     .reason {
       color: var(--mat-sys-error);
     }
@@ -441,34 +468,10 @@ const columns = ['supplier', 'number', 'date', 'total', 'received', 'source'];
       font: var(--mat-sys-title-medium);
     }
 
-    /* Not shown at once: a quick answer would only make it flash. */
-    .loading {
-      padding: 8px 16px;
-      animation: appear 300ms 200ms both;
-    }
-
     /* Only for screen readers. */
-    .loading span {
+    .status {
       position: absolute;
       clip-path: inset(50%);
-    }
-
-    .loading i {
-      display: block;
-      height: 16px;
-      margin: 24px 0;
-      border-radius: var(--mat-sys-corner-small);
-      background: var(--mat-sys-surface-container-high);
-    }
-
-    .loading i:nth-of-type(even) {
-      width: 70%;
-    }
-
-    @keyframes appear {
-      from {
-        opacity: 0;
-      }
     }
 
     @media (max-width: 959px) {
@@ -535,14 +538,20 @@ const columns = ['supplier', 'number', 'date', 'total', 'received', 'source'];
         grid-template-columns: minmax(0, 1fr);
       }
 
-      .mat-mdc-header-row,
-      .received,
-      .source,
-      .unread :is(.number, .date, .total) {
+      .mat-column-received,
+      .mat-column-source {
         display: none;
       }
 
+      /* Only for screen readers. No column may be missing in a row, or the next ones get the wrong heading. */
+      .mat-mdc-header-row,
+      .unread :is(.number, .date, .total) {
+        position: absolute;
+        clip-path: inset(50%);
+      }
+
       .row {
+        position: relative;
         display: grid;
         grid-template-columns: minmax(0, 1fr) auto;
         gap: 4px 16px;
@@ -610,6 +619,8 @@ export class InvoiceList {
   private readonly router = inject(Router);
   private readonly snackBar = inject(MatSnackBar);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly injector = inject(Injector);
+  private readonly element = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
 
   protected readonly tabs = tabs;
   protected readonly statusNames = statusNames;
@@ -620,7 +631,8 @@ export class InvoiceList {
     map((params) => tabs.find((tab) => tab === params.get('status')) ?? 'needsReview'),
     distinctUntilChanged(),
   );
-  private readonly reload$ = new Subject<void>();
+  /** Also reaches this list when what ends was started on a page that is gone. */
+  private readonly reload$ = inject(INVOICES_CHANGED);
 
   protected readonly status = toSignal(this.status$, { initialValue: 'needsReview' });
   protected readonly hasActions = computed(() => ['processing', 'failed'].includes(this.status()));
@@ -660,12 +672,16 @@ export class InvoiceList {
 
   protected tryAgain(): void {
     this.startLoading();
+    this.keepFocus();
     this.reload$.next();
   }
 
   protected open(id: string, event: MouseEvent): void {
     // The link and the buttons in a row do their own work.
-    if (!(event.target as Element).closest('a, button')) {
+    const onControl = (event.target as Element).closest('a, button');
+    const withKey = event.ctrlKey || event.metaKey || event.shiftKey;
+    const selecting = !!getSelection()?.toString();
+    if (!onControl && !withKey && !selecting) {
       void this.router.navigate(['/invoices', id]);
     }
   }
@@ -675,7 +691,9 @@ export class InvoiceList {
   }
 
   protected addSample(): void {
-    this.add(this.store.addSample());
+    if (!this.adding()) {
+      this.add(this.store.addSample());
+    }
   }
 
   protected retry(id: string): void {
@@ -695,7 +713,9 @@ export class InvoiceList {
       () => this.store.enterByHand(id),
       () => {
         // Whoever has left the page has gone somewhere else.
-        if (!this.destroyRef.destroyed) {
+        if (this.destroyRef.destroyed) {
+          this.reload$.next();
+        } else {
           void this.router.navigate(['/invoices', id]);
         }
       },
@@ -712,6 +732,7 @@ export class InvoiceList {
     return defer(() => this.store.list(status)).pipe(
       take(1),
       tap(({ items, counts }) => {
+        this.keepFocus();
         this.invoices.set(items);
         this.counts.set(counts);
         this.loadFailed.set(false);
@@ -723,6 +744,26 @@ export class InvoiceList {
       }),
       repeat({ delay: () => (this.shouldLoadAgain() ? timer(pollEveryMs) : EMPTY) }),
     );
+  }
+
+  /** When the button or link with the focus goes away: on to the row in its place, or to the open tab. */
+  private keepFocus(): void {
+    const focused = document.activeElement;
+    const panel = this.element.querySelector('mat-tab-nav-panel');
+    if (!focused || !panel?.contains(focused)) {
+      return;
+    }
+    const rows = () => [...this.element.querySelectorAll('.row')];
+    const index = rows().findIndex((row) => row.contains(focused));
+    const move = () => {
+      if (!focused.isConnected) {
+        const next =
+          rows()[index]?.querySelector('a') ??
+          this.element.querySelector('nav [aria-selected=true]');
+        (next as HTMLElement | null)?.focus();
+      }
+    };
+    afterNextRender({ read: move }, { injector: this.injector });
   }
 
   private shouldLoadAgain(): boolean {
@@ -775,6 +816,9 @@ export class InvoiceList {
 
   /** Stays until it is closed, so that nobody misses it. */
   private complain(error: StoreError): void {
-    this.snackBar.open(error.message, 'Close');
+    // The sign-in page says itself that the session has ended.
+    if (error.kind !== 'signedOut') {
+      this.snackBar.open(error.message, 'Close');
+    }
   }
 }

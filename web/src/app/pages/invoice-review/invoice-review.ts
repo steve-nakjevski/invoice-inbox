@@ -11,7 +11,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
-import { AbstractControl, FormArray } from '@angular/forms';
+import { AbstractControl, FormControl } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatProgressSpinner } from '@angular/material/progress-spinner';
@@ -34,6 +34,7 @@ import {
   timer,
 } from 'rxjs';
 import { InvoiceStore } from '../../core/invoice-store';
+import { INVOICES_CHANGED } from '../../core/invoices-changed';
 import { InvoiceDetail, InvoiceStatus, StoreError } from '../../core/models';
 import { ask } from '../../ui/confirm-dialog';
 import { PdfPane } from '../../ui/pdf-pane';
@@ -58,6 +59,7 @@ const noticeMs = 5_000;
 
 const correctMarked = 'Some values cannot be saved. Correct the marked fields.';
 const nothingMarked = 'Some values cannot be saved. Check the dates and numbers.';
+const notTheLatest = 'The latest version of this invoice could not be loaded.';
 
 @Component({
   selector: 'app-invoice-review',
@@ -73,8 +75,9 @@ const nothingMarked = 'Some values cannot be saved. Check the dates and numbers.
     StatusChip,
   ],
   template: `
+    <p class="status" role="status">{{ progress() }}</p>
     <header>
-      <a class="back" routerLink="/invoices" [queryParams]="tabOf(invoice()?.status)">
+      <a #back class="back" routerLink="/invoices" [queryParams]="tabOf(invoice()?.status)">
         <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
           <path d="M19 12H5m6-6-6 6 6 6" />
         </svg>
@@ -86,7 +89,9 @@ const nothingMarked = 'Some values cannot be saved. Check the dates and numbers.
           <app-status-chip [status]="invoice.status" />
         </div>
         <p>
-          <span>{{ invoice.originalFileName }}</span>
+          @if (invoice.supplierName !== null) {
+            <span>{{ invoice.originalFileName }}</span>
+          }
           <span>Received {{ invoice.createdAt | date: 'd MMM yyyy' }}</span>
           <span>{{ invoice.source === 'email' ? 'Email' : 'Upload' }}</span>
           @if (invoice.enteredByHand) {
@@ -97,6 +102,12 @@ const nothingMarked = 'Some values cannot be saved. Check the dates and numbers.
     </header>
 
     @if (invoice(); as invoice) {
+      @if (loadError()) {
+        <div class="outdated" role="alert">
+          <span>{{ notTheLatest }}</span>
+          <button matButton type="button" (click)="tryAgain()">Try again</button>
+        </div>
+      }
       <div class="panes">
         <app-pdf-pane [invoiceId]="invoice.id" />
 
@@ -155,7 +166,7 @@ const nothingMarked = 'Some values cannot be saved. Check the dates and numbers.
             <div class="state">
               @if (invoice.status === 'processing') {
                 <mat-progress-spinner mode="indeterminate" diameter="36" aria-hidden="true" />
-                <h2 role="status">Reading it now…</h2>
+                <h2>Reading it now…</h2>
                 <p>The values show up here as soon as they are read.</p>
               } @else if (invoice.status === 'failed') {
                 <svg class="error" viewBox="0 0 24 24" width="40" height="40" aria-hidden="true">
@@ -211,7 +222,7 @@ const nothingMarked = 'Some values cannot be saved. Check the dates and numbers.
         <button matButton="tonal" type="button" (click)="tryAgain()">Try again</button>
       </div>
     } @else {
-      <div class="state loading" role="status">Loading the invoice…</div>
+      <div class="state loading">Loading the invoice…</div>
     }
   `,
   styles: `
@@ -267,6 +278,31 @@ const nothingMarked = 'Some values cannot be saved. Check the dates and numbers.
 
     header span:not(:last-child)::after {
       content: ' · ';
+    }
+
+    /* Only for screen readers. */
+    .status {
+      position: absolute;
+      clip-path: inset(50%);
+    }
+
+    .outdated {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 4px 8px 4px 16px;
+      border-radius: var(--mat-sys-corner-medium);
+      background: var(--mat-sys-error-container);
+      color: var(--mat-sys-on-error-container);
+    }
+
+    .outdated span {
+      flex: 1;
+    }
+
+    .outdated button {
+      flex-shrink: 0;
+      --mat-button-text-label-text-color: currentColor;
     }
 
     .panes {
@@ -414,8 +450,11 @@ export class InvoiceReview {
   private readonly snackBar = inject(MatSnackBar);
   private readonly destroyRef = inject(DestroyRef);
   private readonly injector = inject(Injector);
+  private readonly changed$ = inject(INVOICES_CHANGED);
   private readonly card = viewChild<ElementRef<HTMLElement>>('card');
+  private readonly back = viewChild.required<ElementRef<HTMLElement>>('back');
 
+  protected readonly notTheLatest = notTheLatest;
   private readonly reload$ = new Subject<void>();
 
   /** As it was last loaded or answered. Null until the first answer. */
@@ -423,6 +462,14 @@ export class InvoiceReview {
   /** Null when there is nothing to show in it. */
   protected readonly form = signal<InvoiceForm | null>(null);
   protected readonly loadError = signal<string | null>(null);
+  /** What is going on, for a screen reader. */
+  protected readonly progress = computed(() => {
+    const invoice = this.invoice();
+    if (invoice) {
+      return invoice.status === 'processing' ? 'Reading it now…' : '';
+    }
+    return this.loadError() ? '' : 'Loading the invoice…';
+  });
 
   private readonly busy = signal(false);
   /** The invoice has changed in the store, and the new one is not here yet. */
@@ -481,6 +528,10 @@ export class InvoiceReview {
         tap(() => {
           this.invoice.set(null);
           this.form.set(null);
+          this.loadError.set(null);
+          this.outdated.set(false);
+          this.otherRefusals.set([]);
+          this.refused = [];
           this.dismissComplaint();
         }),
         // A reload drops the answer that is still on its way.
@@ -501,7 +552,11 @@ export class InvoiceReview {
   }
 
   protected tryAgain(): void {
-    this.loadError.set(null);
+    if (!this.invoice()) {
+      this.loadError.set(null);
+      // The pressed button is gone now.
+      this.back().nativeElement.focus();
+    }
     this.reload$.next();
   }
 
@@ -607,9 +662,10 @@ export class InvoiceReview {
 
   private show(invoice: InvoiceDetail): void {
     const card = this.card()?.nativeElement;
+    const focused = document.activeElement;
     // The button with the focus goes away with the old state, so the focus moves on to the new one.
-    const moveFocus =
-      invoice.status !== this.invoice()?.status && card?.contains(document.activeElement);
+    const moveFocus = invoice.status !== this.invoice()?.status && card?.contains(focused);
+    const triedAgain = this.loadError() !== null && !!focused?.closest('.outdated');
 
     this.invoice.set(invoice);
     this.loadError.set(null);
@@ -622,6 +678,8 @@ export class InvoiceReview {
 
     if (moveFocus) {
       this.focus(() => card?.querySelector<HTMLElement>('input') ?? card);
+    } else if (triedAgain) {
+      this.focus(() => card);
     }
   }
 
@@ -644,18 +702,19 @@ export class InvoiceReview {
       next: (answer) => {
         this.busy.set(false);
         done(answer);
+        this.changed$.next();
       },
       error: (error: StoreError) => {
         this.busy.set(false);
         this.failed(invoice, error);
+        this.changed$.next();
       },
     });
   }
 
   private failed(invoice: InvoiceDetail, error: StoreError): void {
     if (error.kind === 'signedOut') {
-      // The store is on its way to the sign-in page, and the message has to be there too.
-      this.openComplaint(error.message);
+      // The store is on its way to the sign-in page, which says so itself.
       return;
     }
     if (!this.isHere(invoice)) {
@@ -692,7 +751,8 @@ export class InvoiceReview {
         refuse(control, message);
         this.refused.push(control);
       }
-      if (!control || control instanceof FormArray) {
+      // Only a single field shows it itself.
+      if (!(control instanceof FormControl)) {
         others.push({ message, blocksApproval: true });
       }
     }
@@ -743,11 +803,7 @@ export class InvoiceReview {
 
   /** Stays until it is closed or out of date, so that nobody misses it. At the top, away from the buttons. */
   private complain(message: string): void {
-    this.complaint = this.openComplaint(message);
-  }
-
-  private openComplaint(message: string): MatSnackBarRef<unknown> {
-    return this.snackBar.open(message, 'Close', { verticalPosition: 'top' });
+    this.complaint = this.snackBar.open(message, 'Close', { verticalPosition: 'top' });
   }
 
   /** Only the page's own: other messages may be on the screen too. */

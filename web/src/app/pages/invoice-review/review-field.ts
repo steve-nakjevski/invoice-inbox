@@ -56,7 +56,8 @@ let fields = 0;
         }
       }
     </mat-form-field>
-    <div class="notes" aria-live="polite" [id]="notesId">
+    <!-- Read out with the field. When they change, the summary above the form says so. -->
+    <div class="notes" [id]="notesId">
       @for (note of notes(); track $index) {
         <app-problem-note [note]="note" />
       }
