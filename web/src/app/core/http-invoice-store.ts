@@ -1,7 +1,7 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { DOCUMENT, inject, Injectable } from '@angular/core';
 import { Router } from '@angular/router';
-import { catchError, Observable, throwError } from 'rxjs';
+import { catchError, map, Observable, throwError } from 'rxjs';
 import { InvoiceStore } from './invoice-store';
 import {
   InvoiceDetail,
@@ -102,17 +102,22 @@ export class HttpInvoiceStore extends InvoiceStore {
     return `${this.address(id)}/file`;
   }
 
-  override exportCsv(): void {
+  override exportCsv(): Observable<void> {
+    // The download itself cannot tell the app about an ended session, so another request asks first.
+    return this.translated(this.http.get('/api/auth/me')).pipe(map(() => this.download()));
+  }
+
+  override reset(): void {
+    throw new Error('Only the demo can be reset.');
+  }
+
+  private download(): void {
     const link = this.document.createElement('a');
     link.href = `${invoices}/export.csv`;
     link.download = '';
     this.document.body.append(link);
     link.click();
     link.remove();
-  }
-
-  override reset(): void {
-    throw new Error('Only the demo can be reset.');
   }
 
   private address(id: string): string {

@@ -83,6 +83,57 @@ describe('Shell', () => {
     );
   });
 
+  describe('while something is dragged', () => {
+    /** Drags over or drops on an element, and says whether the browser may still do what it does. */
+    function drag(
+      type: 'dragover' | 'drop',
+      target: Element,
+      kind: string,
+    ): { prevented: boolean; dropEffect: string } {
+      const event = new Event(type, { bubbles: true, cancelable: true });
+      const dataTransfer = { types: [kind], files: [], dropEffect: 'copy' };
+      Object.assign(event, { dataTransfer });
+      target.dispatchEvent(event);
+      return { prevented: event.defaultPrevented, dropEffect: dataTransfer.dropEffect };
+    }
+
+    async function openShell() {
+      TestBed.configureTestingModule({
+        providers: [
+          provideRouter([]),
+          { provide: Session, useValue: { email: signal('demo@example.com') } },
+        ],
+      });
+      const fixture = TestBed.createComponent(Shell);
+      await fixture.whenStable();
+      return fixture;
+    }
+
+    it('keeps the browser from opening a file dropped anywhere, for as long as it is there', async () => {
+      const fixture = await openShell();
+      const main = (fixture.nativeElement as HTMLElement).querySelector('main')!;
+      for (const target of [main, document.body]) {
+        expect(drag('dragover', target, 'Files')).toEqual({ prevented: true, dropEffect: 'none' });
+        expect(drag('drop', target, 'Files').prevented).toBe(true);
+      }
+
+      fixture.destroy();
+      expect(drag('dragover', document.body, 'Files').prevented).toBe(false);
+      expect(drag('drop', document.body, 'Files').prevented).toBe(false);
+    });
+
+    it('leaves dragged text alone, and a place that takes the file itself', async () => {
+      const fixture = await openShell();
+      const main = (fixture.nativeElement as HTMLElement).querySelector('main')!;
+      const untouched = { prevented: false, dropEffect: 'copy' };
+      expect(drag('dragover', main, 'text/plain')).toEqual(untouched);
+      expect(drag('drop', main, 'text/plain')).toEqual(untouched);
+
+      main.addEventListener('dragover', (event) => event.preventDefault());
+      expect(drag('dragover', main, 'Files').dropEffect).toBe('copy');
+    });
+  });
+
   it('has a header with the product name as the link to the list', async () => {
     TestBed.configureTestingModule({
       providers: [

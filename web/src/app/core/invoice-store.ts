@@ -23,8 +23,8 @@ export abstract class InvoiceStore {
   abstract retry(id: string): Observable<InvoiceSummary>;
   abstract enterByHand(id: string): Observable<InvoiceDetail>;
   abstract fileUrl(id: string): string;
-  /** Starts a download. */
-  abstract exportCsv(): void;
+  /** Starts a download once it is clear that the person is still signed in. */
+  abstract exportCsv(): Observable<void>;
   /** Only the demo build supports this. */
   abstract reset(): void;
 }

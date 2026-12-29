@@ -24,7 +24,12 @@ describe('invoiceForm', () => {
     ['total', '1.', likeThis],
     ['total', '.5', likeThis],
     ['total', '1e3', likeThis],
-    ['total', ' 5', likeThis],
+    ['total', '1250.50 ', null],
+    ['total', '\u00a01250.50\u00a0', null],
+    ['total', '  ', null],
+    ['total', '1 250.50', likeThis],
+    ['total', '1\u00a0250.50', likeThis],
+    ['total', ' 1000000000 ', tooLarge],
     ['total', '--5', likeThis],
     ['lines[0].amount', '0.123', likeThis],
     ['lines[0].quantity', '0.1234', null],
@@ -62,9 +67,17 @@ describe('invoiceForm', () => {
     expect(fieldsOf(invoiceForm(anInvoice()))).toEqual({ ...fields, lines, subtotal, tax, total });
   });
 
+  it('takes a number without the spaces around it', () => {
+    const form = invoiceForm();
+    form.controls.subtotal.setValue('1250.50 ');
+    form.controls.total.setValue('\u00a01250.50\u00a0');
+    expect(fieldsOf(form)).toMatchObject({ subtotal: 1250.5, total: 1250.5 });
+  });
+
   it('counts empty and blank as no value', () => {
     const form = invoiceForm();
     form.controls.supplierName.setValue('  ');
+    form.controls.tax.setValue(' \u00a0');
     form.controls.lines.push(lineForm());
     expect(fieldsOf(form)).toEqual({
       supplierName: null,

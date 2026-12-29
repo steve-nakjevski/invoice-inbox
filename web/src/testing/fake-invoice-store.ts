@@ -122,7 +122,7 @@ export class FakeInvoiceStore implements InvoiceStore {
   );
 
   readonly fileUrl = vi.fn<InvoiceStore['fileUrl']>((id) => `/files/${id}`);
-  readonly exportCsv = vi.fn<InvoiceStore['exportCsv']>();
+  readonly exportCsv = vi.fn<InvoiceStore['exportCsv']>(() => of(undefined));
   readonly reset = vi.fn<InvoiceStore['reset']>();
 
   private add(originalFileName: string): Observable<InvoiceSummary> {

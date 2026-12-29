@@ -49,6 +49,8 @@ export class HttpSession extends Session {
       }
     }
     this.currentEmail.set(null);
+    // Another request may have got a 401 while this one was under way.
+    this.endedByItself.set(false);
   }
 
   override expire(): void {

@@ -239,6 +239,17 @@ describe('InvoiceList', () => {
     expect(page().textContent).not.toContain('Uploading…');
   });
 
+  it('loads the list again after a failed upload: the file may have arrived all the same', async () => {
+    await open();
+    store.upload.mockReturnValue(throwError(() => didNotWork));
+    store.invoices = [anInvoice()];
+    await drop(pdf);
+
+    await message('That did not work. Please try again.');
+    expect(rows()).toHaveLength(1);
+    expect(text(tabs()[0])).toBe('Needs review 1');
+  });
+
   it('shows "Only PDF files can be uploaded." when the store throws notPdf', async () => {
     await open();
     store.upload.mockReturnValue(
@@ -601,6 +612,31 @@ describe('InvoiceList', () => {
     await press(tabs()[3]);
     await press(button('Export approved (CSV)'));
     expect(store.exportCsv).toHaveBeenCalledOnce();
+  });
+
+  it('starts one export at a time, and says why one did not work', async () => {
+    await open('/invoices?status=approved', anInvoice({ status: 'approved' }));
+    const answer = new Subject<void>();
+    store.exportCsv.mockReturnValueOnce(answer);
+    await press(button('Export approved (CSV)'));
+    await press(button('Export approved (CSV)'));
+    expect(store.exportCsv).toHaveBeenCalledOnce();
+
+    answer.error(didNotWork);
+    await message('That did not work. Please try again.');
+    await press(button('Export approved (CSV)'));
+    expect(store.exportCsv).toHaveBeenCalledTimes(2);
+  });
+
+  it('drops an export that has not started when the page is left', async () => {
+    await open('/invoices?status=approved', anInvoice({ status: 'approved' }));
+    const answer = new Subject<void>();
+    store.exportCsv.mockReturnValueOnce(answer);
+    await press(button('Export approved (CSV)'));
+    expect(answer.observed).toBe(true);
+
+    await harness.navigateByUrl('/invoices/other');
+    expect(answer.observed).toBe(false);
   });
 
   it('hides the drop zone and shows "Add a sample invoice" when canUploadFiles is false', async () => {

@@ -125,7 +125,7 @@ const columns = ['supplier', 'number', 'date', 'total', 'received', 'source'];
             matButton="outlined"
             type="button"
             [disabled]="!counts()?.approved"
-            (click)="store.exportCsv()"
+            (click)="exportCsv()"
           >
             Export approved (CSV)
           </button>
@@ -649,6 +649,7 @@ export class InvoiceList {
   protected readonly adding = signal(false);
   /** The ids of the invoices with an action that is still running. */
   protected readonly busy = signal<ReadonlySet<string>>(new Set());
+  private exporting = false;
 
   constructor() {
     this.status$
@@ -694,6 +695,20 @@ export class InvoiceList {
     if (!this.adding()) {
       this.add(this.store.addSample());
     }
+  }
+
+  protected exportCsv(): void {
+    if (this.exporting) {
+      return;
+    }
+    this.exporting = true;
+    this.store
+      .exportCsv()
+      .pipe(
+        finalize(() => (this.exporting = false)),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe({ error: (error: StoreError) => this.complain(error) });
   }
 
   protected retry(id: string): void {
@@ -784,7 +799,11 @@ export class InvoiceList {
         );
         this.reload$.next();
       },
-      error: (error: StoreError) => this.complain(error),
+      error: (error: StoreError) => {
+        this.complain(error);
+        // The file may have arrived although the answer did not.
+        this.reload$.next();
+      },
     });
   }
 

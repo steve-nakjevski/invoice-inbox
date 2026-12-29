@@ -26,7 +26,11 @@ import { Session } from '../core/session';
       />
     </main>
   `,
-  host: { '[class.wide]': 'wide()' },
+  host: {
+    '[class.wide]': 'wide()',
+    '(document:dragover)': 'keepPage($event)',
+    '(document:drop)': 'keepPage($event)',
+  },
   styles: `
     mat-toolbar {
       gap: 16px;
@@ -116,6 +120,15 @@ export class Shell {
     const navigation = this.router.currentNavigation() ?? this.router.lastSuccessfulNavigation();
     if (focusIsLost && navigation?.previousNavigation) {
       main.focus({ preventScroll: true });
+    }
+  }
+
+  /** The browser would open a file dropped beside the upload box, and what was typed would be lost. */
+  protected keepPage(event: DragEvent): void {
+    // Whoever takes the file has already said so.
+    if (!event.defaultPrevented && event.dataTransfer?.types.includes('Files')) {
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'none';
     }
   }
 

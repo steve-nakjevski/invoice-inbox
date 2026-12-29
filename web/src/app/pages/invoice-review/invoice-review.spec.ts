@@ -680,6 +680,32 @@ describe('InvoiceReview', () => {
     expect(notes('Currency')).toEqual([]);
   });
 
+  it('shows nothing the store refused before on another invoice', async () => {
+    await open(anInvoice());
+    store.invoices.push(anInvoice({ id: 'two', invoiceNumber: 'EP-8' }));
+    store.save.mockReturnValueOnce(
+      throwError(
+        () =>
+          new StoreError('invalid', 'No.', [], {
+            currency: 'Use a real currency code.',
+            somethingElse: 'This is not on the form.',
+          }),
+      ),
+    );
+    await type('Total', '7');
+    await press('Save and check');
+    expect(notes('Currency')).toEqual(['Use a real currency code.']);
+    expect(summary()).toContain('This is not on the form.');
+    await message('Some values cannot be saved. Correct the marked fields.');
+
+    await harness.navigateByUrl('/invoices/two');
+    await settled();
+    expect(values(['Invoice number'])).toEqual(['EP-8']);
+    expect(notes('Currency')).toEqual([]);
+    expect(summary()).toBe('Ready to approve');
+    await vi.waitFor(() => expect(messages()).toEqual([]));
+  });
+
   it('can send again after the store refused a value', async () => {
     await open(anInvoice());
     store.save.mockReturnValueOnce(

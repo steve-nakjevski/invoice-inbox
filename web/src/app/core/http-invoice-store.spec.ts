@@ -108,23 +108,51 @@ describe('HttpInvoiceStore', () => {
     expect(store.fileUrl('a/b')).toBe('/api/invoices/a%2Fb/file');
   });
 
-  it('exportCsv() downloads through a temporary link', () => {
+  describe('exportCsv()', () => {
     const clicked: { href: string | null; download: boolean; attached: boolean }[] = [];
-    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
-      this: HTMLAnchorElement,
-    ) {
-      clicked.push({
-        href: this.getAttribute('href'),
-        download: this.hasAttribute('download'),
-        attached: this.isConnected,
+
+    beforeEach(() => {
+      clicked.length = 0;
+      vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+        this: HTMLAnchorElement,
+      ) {
+        clicked.push({
+          href: this.getAttribute('href'),
+          download: this.hasAttribute('download'),
+          attached: this.isConnected,
+        });
       });
     });
 
-    store.exportCsv();
-    click.mockRestore();
+    afterEach(() => vi.restoreAllMocks());
 
-    expect(clicked).toEqual([{ href: '/api/invoices/export.csv', download: true, attached: true }]);
-    expect(document.querySelector('a[download]')).toBeNull();
+    it('downloads through a temporary link once the server knows who is asking', async () => {
+      const done = firstValueFrom(store.exportCsv());
+      const check = server.expectOne({ method: 'GET', url: '/api/auth/me' });
+      expect(clicked).toEqual([]);
+
+      check.flush({ email: 'demo@example.com' });
+      await done;
+      expect(clicked).toEqual([
+        { href: '/api/invoices/export.csv', download: true, attached: true },
+      ]);
+      expect(document.querySelector('a[download]')).toBeNull();
+    });
+
+    it.each([
+      [401, 'signedOut', 'You are signed out. Sign in again.'],
+      [500, 'other', 'That did not work. Please try again.'],
+    ])('downloads nothing when the server answers %i', async (status, kind, message) => {
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+
+      const failed = firstValueFrom(store.exportCsv()).catch((error: unknown) => error);
+      server.expectOne('/api/auth/me').flush(null, { status, statusText: 'Answer' });
+
+      expect(await failed).toMatchObject({ kind, message });
+      expect(clicked).toEqual([]);
+      expect(expire).toHaveBeenCalledTimes(status === 401 ? 1 : 0);
+      expect(navigate.mock.calls).toEqual(status === 401 ? [['/sign-in']] : []);
+    });
   });
 
   it('can upload files, and leaves sample invoices and reset to the demo', () => {

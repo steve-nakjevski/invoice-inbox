@@ -173,19 +173,22 @@ function text(typed: string): string | null {
 }
 
 function number(typed: string): number | null {
-  return typed === '' ? null : Number(typed);
+  const trimmed = typed.trim();
+  return trimmed === '' ? null : Number(trimmed);
 }
 
 function numberLike(decimals: number, max: number): ValidatorFn {
   const accepted = new RegExp(`^-?\\d+(\\.\\d{1,${decimals}})?$`);
   return ({ value }) => {
-    if (value === '') {
+    // Text copied from a PDF often has a space around it.
+    const trimmed = value.trim();
+    if (trimmed === '') {
       return null;
     }
-    if (!accepted.test(value)) {
+    if (!accepted.test(trimmed)) {
       return refusal('Write the number like 1250.50.');
     }
-    return Math.abs(Number(value)) > max ? refusal('The number is too large.') : null;
+    return Math.abs(Number(trimmed)) > max ? refusal('The number is too large.') : null;
   };
 }
 

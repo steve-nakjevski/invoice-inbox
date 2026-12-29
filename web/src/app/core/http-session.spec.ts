@@ -185,6 +185,17 @@ describe('HttpSession', () => {
     expect(session.expired()).toBe(false);
   });
 
+  it('does not count as ended by itself when a request ends it while the person signs out', async () => {
+    await signInAnswered(204);
+    const signedOut = session.signOut();
+    // The list has asked again in the meantime and got a 401.
+    session.expire();
+    server.expectOne('/api/auth/logout').flush(null, { status: 204, statusText: 'No Content' });
+    await signedOut;
+
+    expect(session.expired()).toBe(false);
+  });
+
   it('is not a demo and refuses enterDemo()', async () => {
     expect(session.isDemo).toBe(false);
     await expect(session.enterDemo()).rejects.toThrow();
