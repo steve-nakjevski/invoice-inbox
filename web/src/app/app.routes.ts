@@ -20,6 +20,13 @@ export const routes: Routes = [
         title: 'Invoices · Invoice Inbox',
         loadComponent: () => import('./pages/invoice-list/invoice-list').then((m) => m.InvoiceList),
       },
+      {
+        path: 'invoices/:id',
+        title: 'Review invoice · Invoice Inbox',
+        data: { wide: true },
+        loadComponent: () =>
+          import('./pages/invoice-review/invoice-review').then((m) => m.InvoiceReview),
+      },
     ],
   },
   { path: '**', redirectTo: 'invoices' },

@@ -5,7 +5,11 @@ html {
   color-scheme: light;
   @include mat.theme(
     (
-      color: mat.$azure-palette,
+      color: (
+        primary: mat.$azure-palette,
+        // Warnings.
+        tertiary: mat.$orange-palette,
+      ),
       typography: (
         plain-family: (
           Roboto,
@@ -24,4 +28,10 @@ body {
   background: var(--mat-sys-surface-container-low);
   color: var(--mat-sys-on-surface);
   font: var(--mat-sys-body-medium);
+}
+
+/* On its own the tint of a focused button is hard to see. */
+button:focus-visible {
+  outline: 2px solid var(--mat-sys-primary);
+  outline-offset: 2px;
 }

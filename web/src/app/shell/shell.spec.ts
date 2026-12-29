@@ -1,8 +1,11 @@
-import { signal } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { Session } from '../core/session';
 import { Shell } from './shell';
+
+@Component({ template: '' })
+class Page {}
 
 describe('Shell', () => {
   it('shows the signed-in email and a "Sign out" button that calls signOut()', async () => {
@@ -89,5 +92,27 @@ describe('Shell', () => {
     const link = (fixture.nativeElement as HTMLElement).querySelector('header a')!;
     expect(link.textContent.trim()).toBe('Invoice Inbox');
     expect(link.getAttribute('href')).toBe('/invoices');
+  });
+
+  it('gives more room to a page that asks for it', async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([
+          { path: 'list', component: Page },
+          { path: 'review', component: Page, data: { wide: true } },
+        ]),
+        { provide: Session, useValue: { email: signal('demo@example.com') } },
+      ],
+    });
+    const fixture = TestBed.createComponent(Shell);
+    const shell: HTMLElement = fixture.nativeElement;
+
+    await TestBed.inject(Router).navigateByUrl('/review');
+    await fixture.whenStable();
+    expect(shell.classList).toContain('wide');
+
+    await TestBed.inject(Router).navigateByUrl('/list');
+    await fixture.whenStable();
+    expect(shell.classList).not.toContain('wide');
   });
 });

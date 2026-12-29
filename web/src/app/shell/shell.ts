@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { MatButton } from '@angular/material/button';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatToolbar } from '@angular/material/toolbar';
@@ -20,9 +20,10 @@ import { Session } from '../core/session';
       </mat-toolbar>
     </header>
     <main>
-      <router-outlet />
+      <router-outlet #outlet="outlet" (activate)="wide.set(!!outlet.activatedRouteData['wide'])" />
     </main>
   `,
+  host: { '[class.wide]': 'wide()' },
   styles: `
     mat-toolbar {
       gap: 16px;
@@ -73,10 +74,33 @@ import { Session } from '../core/session';
       margin: 0 auto;
       padding: 32px 16px 48px;
     }
+
+    :host(.wide) main {
+      box-sizing: border-box;
+      width: 100%;
+      max-width: 1600px;
+      padding: 20px 16px;
+    }
+
+    /* The page gets the height that is left, so that its parts can scroll on their own. */
+    @media (min-width: 900px) {
+      :host(.wide) {
+        display: flex;
+        flex-direction: column;
+        height: 100dvh;
+      }
+
+      :host(.wide) main {
+        flex: 1;
+        min-height: 0;
+      }
+    }
   `,
 })
 export class Shell {
   protected readonly session = inject(Session);
+  /** For a page with "wide" in the data of its route: the whole window instead of a centred column. */
+  protected readonly wide = signal(false);
   private readonly router = inject(Router);
   private readonly snackBar = inject(MatSnackBar);
 
