@@ -735,7 +735,6 @@ public class ReviewTests(ApiFactory factory)
     [Theory]
     [InlineData("PUT", "")]
     [InlineData("POST", "/approve")]
-    [InlineData("POST", "/reject")]
     public async Task Change_OfAFailedInvoice_Returns409_SayingWhatToDo(string method, string action)
     {
         using var client = await SignedInAfterResetAsync();
@@ -745,6 +744,87 @@ public class ReviewTests(ApiFactory factory)
 
         await AssertProblemAsync(response, "This invoice could not be read. Send it again or type it in by hand first.");
         Assert.Equal(InvoiceStatus.Failed, (await factory.StoredAsync(id)).Status);
+    }
+
+    [Fact]
+    public async Task Reject_AFailedInvoice_SetsRejected_ClearsTheReason_AndSetsDecidedAt()
+    {
+        using var client = await SignedInAfterResetAsync();
+        var id = await NewFailedAsync();
+        factory.Clock.Advance(TimeSpan.FromMinutes(1));
+
+        using var response = await client.RejectAsync(id);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var invoice = await ReadAsync<InvoiceDetailDto>(response);
+        Assert.Equal(InvoiceStatus.Rejected, invoice.Status);
+        Assert.Null(invoice.FailureReason);
+        var stored = await factory.StoredAsync(id);
+        Assert.Equal(InvoiceStatus.Rejected, stored.Status);
+        Assert.Null(stored.FailureReason);
+        Assert.NotNull(stored.DecidedAt);
+        Assert.Equal(stored.UpdatedAt, stored.DecidedAt);
+        Assert.True(stored.DecidedAt - stored.CreatedAt >= TimeSpan.FromMinutes(1));
+    }
+
+    [Fact]
+    public async Task Reject_AFailedInvoice_WithAnOutdatedVersion_Returns409_AndStaysFailed()
+    {
+        using var client = await SignedInAfterResetAsync();
+        var id = await NewFailedAsync();
+        var seen = await client.VersionAsync(id);
+        factory.Clock.Advance(TimeSpan.FromMinutes(1));
+        factory.Reader.Reachable = false;
+        using var retried = await client.PostAsync($"/api/invoices/{id}/retry", null, Cancellation);
+        Assert.Equal(HttpStatusCode.OK, retried.StatusCode);
+        var before = await factory.StoredAsync(id);
+        Assert.Equal(InvoiceStatus.Failed, before.Status);
+        factory.Clock.Advance(TimeSpan.FromMinutes(1));
+
+        using var response = await client.RejectAsync(id, seen);
+
+        await AssertProblemAsync(response, ChangedMeanwhile);
+        var stored = await factory.StoredAsync(id);
+        Assert.Equal(InvoiceStatus.Failed, stored.Status);
+        Assert.Equal(before.FailureReason, stored.FailureReason);
+        Assert.Equal(before.UpdatedAt, stored.UpdatedAt);
+        Assert.Null(stored.DecidedAt);
+    }
+
+    [Theory]
+    [InlineData("retry", "This invoice cannot be sent again yet.")]
+    [InlineData("enter-by-hand", "Only a failed invoice can be typed in by hand.")]
+    public async Task RetryOrEnterByHand_AfterAFailedInvoiceWasRejected_Returns409(string action, string title)
+    {
+        using var client = await SignedInAfterResetAsync();
+        var id = await NewFailedAsync();
+        using var rejected = await client.RejectAsync(id);
+        Assert.Equal(HttpStatusCode.OK, rejected.StatusCode);
+
+        using var response = await client.PostAsync($"/api/invoices/{id}/{action}", null, Cancellation);
+
+        await AssertProblemAsync(response, title);
+        Assert.Equal(InvoiceStatus.Rejected, (await factory.StoredAsync(id)).Status);
+        Assert.Empty(factory.Reader.Sent);
+    }
+
+    [Fact]
+    public async Task Answer_AfterAFailedInvoiceWasRejected_Returns409_AndChangesNothing()
+    {
+        using var client = await SignedInAfterResetAsync();
+        var id = await NewFailedAsync();
+        using var rejected = await client.RejectAsync(id);
+        Assert.Equal(HttpStatusCode.OK, rejected.StatusCode);
+        var before = await factory.StoredAsync(id);
+        using var reader = factory.ReaderClient();
+
+        using var response = await reader.PostAnswerAsync(id, TestInvoices.Answer("clean.json"));
+
+        await AssertProblemAsync(response, "This invoice is not waiting for an answer.");
+        var stored = await factory.StoredAsync(id);
+        Assert.Equal(InvoiceStatus.Rejected, stored.Status);
+        Assert.Equal(before.Version, stored.Version);
+        Assert.Null(stored.SupplierName);
     }
 
     [Theory]

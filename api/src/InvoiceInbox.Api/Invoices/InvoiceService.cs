@@ -144,6 +144,7 @@ public sealed class InvoiceService(
     {
         var now = timeProvider.GetUtcNow().UtcDateTime;
         invoice.Status = decision;
+        invoice.FailureReason = null;
         invoice.DecidedAt = now;
         invoice.UpdatedAt = now;
         await db.SaveChangesAsync(ct);
