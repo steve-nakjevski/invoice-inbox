@@ -6,7 +6,13 @@ html {
   @include mat.theme(
     (
       color: mat.$azure-palette,
-      typography: Roboto,
+      typography: (
+        plain-family: (
+          Roboto,
+          Arial,
+          sans-serif,
+        ),
+      ),
       density: -2,
     )
   );
@@ -15,7 +21,7 @@ html {
 body {
   height: 100%;
   margin: 0;
-  background: var(--mat-sys-surface-container-lowest);
+  background: var(--mat-sys-surface-container-low);
   color: var(--mat-sys-on-surface);
   font: var(--mat-sys-body-medium);
 }

@@ -49,4 +49,45 @@ describe('Shell', () => {
     );
     expect(navigate).not.toHaveBeenCalled();
   });
+
+  it('takes the message about a failed sign-out away when a later one works', async () => {
+    const signOut = vi
+      .fn<Session['signOut']>()
+      .mockRejectedValueOnce(new Error('No answer'))
+      .mockResolvedValueOnce();
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        { provide: Session, useValue: { email: signal('demo@example.com'), signOut } },
+      ],
+    });
+    vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    const fixture = TestBed.createComponent(Shell);
+    await fixture.whenStable();
+    const button = (fixture.nativeElement as HTMLElement).querySelector('button')!;
+
+    button.click();
+    await vi.waitFor(() =>
+      expect(document.body.textContent).toContain('Signing out did not work.'),
+    );
+    button.click();
+    await vi.waitFor(() =>
+      expect(document.body.textContent).not.toContain('Signing out did not work.'),
+    );
+  });
+
+  it('has a header with the product name as the link to the list', async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        { provide: Session, useValue: { email: signal('demo@example.com') } },
+      ],
+    });
+    const fixture = TestBed.createComponent(Shell);
+    await fixture.whenStable();
+
+    const link = (fixture.nativeElement as HTMLElement).querySelector('header a')!;
+    expect(link.textContent.trim()).toBe('Invoice Inbox');
+    expect(link.getAttribute('href')).toBe('/invoices');
+  });
 });
