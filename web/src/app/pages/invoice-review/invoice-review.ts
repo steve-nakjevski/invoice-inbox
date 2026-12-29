@@ -15,7 +15,7 @@ import { AbstractControl, FormArray } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatProgressSpinner } from '@angular/material/progress-spinner';
-import { MatSnackBar } from '@angular/material/snack-bar';
+import { MatSnackBar, MatSnackBarRef } from '@angular/material/snack-bar';
 import { MatTooltip } from '@angular/material/tooltip';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import {
@@ -445,6 +445,8 @@ export class InvoiceReview {
     ...(this.invoice()?.problems ?? []),
   ]);
   private refused: AbstractControl[] = [];
+  /** The complaint this page opened last. It may be closed already. */
+  private complaint: MatSnackBarRef<unknown> | null = null;
 
   /** What was in the form before anybody typed. */
   private filled = '';
@@ -479,6 +481,7 @@ export class InvoiceReview {
         tap(() => {
           this.invoice.set(null);
           this.form.set(null);
+          this.dismissComplaint();
         }),
         // A reload drops the answer that is still on its way.
         switchMap((id) =>
@@ -490,6 +493,7 @@ export class InvoiceReview {
         takeUntilDestroyed(),
       )
       .subscribe();
+    this.destroyRef.onDestroy(() => this.dismissComplaint());
   }
 
   protected tabOf(status?: InvoiceStatus): { status?: InvoiceStatus } {
@@ -505,6 +509,7 @@ export class InvoiceReview {
     if (this.locked() || !this.changed()) {
       return;
     }
+    this.dismissComplaint();
     // What the store refused may be sent again: only the store knows whether it is right now.
     this.refused.forEach((control) => control.updateValueAndValidity());
     this.refused = [];
@@ -633,6 +638,7 @@ export class InvoiceReview {
       return;
     }
     this.busy.set(true);
+    this.dismissComplaint();
     // Goes on when the page is left: whoever pressed the button wants it done.
     action.subscribe({
       next: (answer) => {
@@ -730,8 +736,14 @@ export class InvoiceReview {
     this.snackBar.open(message, undefined, { duration: noticeMs });
   }
 
-  /** Stays until it is closed, so that nobody misses it. At the top, away from the buttons. */
+  /** Stays until it is closed or out of date, so that nobody misses it. At the top, away from the buttons. */
   private complain(message: string): void {
-    this.snackBar.open(message, 'Close', { verticalPosition: 'top' });
+    this.complaint = this.snackBar.open(message, 'Close', { verticalPosition: 'top' });
+  }
+
+  /** Only the page's own: other messages may be on the screen too. */
+  private dismissComplaint(): void {
+    this.complaint?.dismiss();
+    this.complaint = null;
   }
 }

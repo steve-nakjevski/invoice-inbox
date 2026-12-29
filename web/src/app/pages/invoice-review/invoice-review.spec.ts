@@ -153,6 +153,15 @@ describe('InvoiceReview', () => {
     );
   }
 
+  /** Every snack bar on the screen, without one that is on its way out. */
+  const messages = () =>
+    [...document.querySelectorAll('mat-snack-bar-container:not([mat-exit])')].map((bar) =>
+      text(bar.querySelector('simple-snack-bar .mat-mdc-snack-bar-label')!),
+    );
+
+  const fails = (message = 'That did not work. Please try again.') =>
+    throwError(() => new StoreError('other', message));
+
   it('fills the form from the invoice, one row per line', async () => {
     await open(
       anInvoice({ dueDate: '2027-01-21', lines: [paper, { ...pens, unitPrice: 12.3456 }] }),
@@ -687,6 +696,101 @@ describe('InvoiceReview', () => {
     await message('That did not work. Please try again.');
     expect(values(['Supplier'])).toEqual(['Mine']);
     expect(isDisabled('Save and check')).toBe(false);
+  });
+
+  it('takes the complaint away once the corrected values are saved', async () => {
+    await open(anInvoice());
+    store.save.mockReturnValueOnce(
+      throwError(
+        () =>
+          new StoreError('invalid', 'Some values cannot be saved. Correct the marked fields.', [], {
+            currency: 'Use a real currency code.',
+          }),
+      ),
+    );
+    await type('Currency', 'XXX');
+    await press('Save and check');
+    await message('Some values cannot be saved. Correct the marked fields.');
+
+    await type('Currency', 'USD');
+    await press('Save and check');
+    expect(store.save).toHaveBeenCalledTimes(2);
+    expect(messages()).toEqual([]);
+  });
+
+  it('takes the complaint away once another try works', async () => {
+    await open(aFailedInvoice());
+    store.enterByHand.mockReturnValueOnce(fails());
+    await press('Type it in');
+    await message('That did not work. Please try again.');
+
+    await press('Type it in');
+    expect(control('Total')).toBeTruthy();
+    expect(messages()).toEqual([]);
+  });
+
+  it.each(['/invoices', '/invoices/two'])(
+    'takes its complaint along when the page is left for %s',
+    async (next) => {
+      await open(anInvoice());
+      store.invoices.push(anInvoice({ id: 'two' }));
+      store.approve.mockReturnValueOnce(fails());
+      await press('Approve');
+      await message('That did not work. Please try again.');
+
+      await harness.navigateByUrl(next);
+      await settled();
+      expect(messages()).toEqual([]);
+    },
+  );
+
+  it('still shows a complaint that arrives after the page is left', async () => {
+    await open(anInvoice());
+    const slow = new Subject<InvoiceDetail>();
+    store.approve.mockReturnValueOnce(slow);
+    await press('Approve');
+    await harness.navigateByUrl('/invoices');
+
+    slow.error(new StoreError('other', 'That did not work. Please try again.'));
+    await settled();
+    expect(messages()).toEqual(['That did not work. Please try again.']);
+  });
+
+  it('leaves the complaint of something else alone', async () => {
+    await open(anInvoice());
+    TestBed.inject(MatSnackBar).open('Signing out did not work.', 'Close');
+    await type('Total', '7');
+    await press('Save and check');
+    await harness.navigateByUrl('/invoices');
+    await settled();
+    expect(messages()).toEqual(['Signing out did not work.']);
+  });
+
+  it('shows "Invoice approved." on the list after an earlier complaint', async () => {
+    await open(anInvoice());
+    store.approve.mockReturnValueOnce(fails());
+    await press('Approve');
+    await message('That did not work. Please try again.');
+
+    await press('Approve');
+    await settled();
+    expect(address()).toBe('/invoices');
+    expect(messages()).toEqual(['Invoice approved.']);
+  });
+
+  it('keeps the message about a conflict when the latest version arrives', async () => {
+    await open(anInvoice());
+    const latest = new Subject<InvoiceDetail>();
+    store.get.mockReturnValueOnce(latest);
+    store.invoices = [anInvoice({ version: 2 })];
+    await type('Supplier', 'Mine');
+    await press('Save and check');
+    await message('The invoice was changed in the meantime.');
+
+    latest.next(anInvoice({ supplierName: 'Changed Elsewhere Ltd', version: 2 }));
+    await settled();
+    expect(values(['Supplier'])).toEqual(['Changed Elsewhere Ltd']);
+    expect(messages()).toEqual(['The invoice was changed in the meantime.']);
   });
 
   it('sends once on a double click, and nothing else meanwhile', async () => {
