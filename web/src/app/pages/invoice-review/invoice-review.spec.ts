@@ -19,6 +19,9 @@ import { InvoiceReview } from './invoice-review';
 @Component({ template: 'The list' })
 class List {}
 
+@Component({ template: 'Sign in' })
+class SignIn {}
+
 const wrongTotal: Problem = {
   code: 'totalsMismatch',
   field: 'total',
@@ -57,6 +60,7 @@ describe('InvoiceReview', () => {
         provideRouter([
           { path: 'invoices', component: List },
           { path: 'invoices/:id', component: InvoiceReview },
+          { path: 'sign-in', component: SignIn },
         ]),
         { provide: InvoiceStore, useValue: store },
         { provide: BreakpointObserver, useValue: { observe: () => of({ matches: true }) } },
@@ -754,6 +758,21 @@ describe('InvoiceReview', () => {
     slow.error(new StoreError('other', 'That did not work. Please try again.'));
     await settled();
     expect(messages()).toEqual(['That did not work. Please try again.']);
+  });
+
+  it('still says "You are signed out." on the sign-in page', async () => {
+    await open(anInvoice());
+    // As the store does it: the way to the sign-in page has begun when the error arrives.
+    store.approve.mockImplementationOnce(() => {
+      void TestBed.inject(Router).navigateByUrl('/sign-in');
+      return throwError(() => new StoreError('signedOut', 'You are signed out. Sign in again.'));
+    });
+    await press('Approve');
+    await settled();
+
+    expect(address()).toBe('/sign-in');
+    expect(page().textContent).toContain('Sign in');
+    expect(messages()).toEqual(['You are signed out. Sign in again.']);
   });
 
   it('leaves the complaint of something else alone', async () => {

@@ -653,6 +653,11 @@ export class InvoiceReview {
   }
 
   private failed(invoice: InvoiceDetail, error: StoreError): void {
+    if (error.kind === 'signedOut') {
+      // The store is on its way to the sign-in page, and the message has to be there too.
+      this.openComplaint(error.message);
+      return;
+    }
     if (!this.isHere(invoice)) {
       this.complain(error.message);
       return;
@@ -738,7 +743,11 @@ export class InvoiceReview {
 
   /** Stays until it is closed or out of date, so that nobody misses it. At the top, away from the buttons. */
   private complain(message: string): void {
-    this.complaint = this.snackBar.open(message, 'Close', { verticalPosition: 'top' });
+    this.complaint = this.openComplaint(message);
+  }
+
+  private openComplaint(message: string): MatSnackBarRef<unknown> {
+    return this.snackBar.open(message, 'Close', { verticalPosition: 'top' });
   }
 
   /** Only the page's own: other messages may be on the screen too. */
