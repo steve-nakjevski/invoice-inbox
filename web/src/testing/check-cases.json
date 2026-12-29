@@ -1,0 +1,1371 @@
+[
+  {
+    "name": "clean",
+    "fields": {
+      "supplierName": "Blue Harbor Supplies",
+      "invoiceNumber": "BH-1001",
+      "invoiceDate": "2026-11-02",
+      "dueDate": "2026-12-02",
+      "currency": "EUR",
+      "lines": [
+        {
+          "description": "Copy paper",
+          "quantity": 20,
+          "unitPrice": 5,
+          "amount": 100
+        },
+        {
+          "description": "Printer toner",
+          "quantity": 1,
+          "unitPrice": 50,
+          "amount": 50
+        }
+      ],
+      "subtotal": 150,
+      "tax": 30,
+      "total": 180
+    },
+    "context": {
+      "supplierKnown": true,
+      "duplicateExists": false,
+      "duplicateOfApproved": false
+    },
+    "expect": []
+  },
+  {
+    "name": "supplier is missing",
+    "fields": {
+      "supplierName": null,
+      "invoiceNumber": "BH-1001",
+      "invoiceDate": "2026-11-02",
+      "dueDate": "2026-12-02",
+      "currency": "EUR",
+      "lines": [
+        {
+          "description": "Copy paper",
+          "quantity": 20,
+          "unitPrice": 5,
+          "amount": 100
+        },
+        {
+          "description": "Printer toner",
+          "quantity": 1,
+          "unitPrice": 50,
+          "amount": 50
+        }
+      ],
+      "subtotal": 150,
+      "tax": 30,
+      "total": 180
+    },
+    "context": {
+      "supplierKnown": true,
+      "duplicateExists": false,
+      "duplicateOfApproved": false
+    },
+    "expect": [
+      {
+        "code": "missingField",
+        "field": "supplierName",
+        "message": "Supplier is missing.",
+        "blocksApproval": true
+      }
+    ]
+  },
+  {
+    "name": "invoice number is missing",
+    "fields": {
+      "supplierName": "Blue Harbor Supplies",
+      "invoiceNumber": null,
+      "invoiceDate": "2026-11-02",
+      "dueDate": "2026-12-02",
+      "currency": "EUR",
+      "lines": [
+        {
+          "description": "Copy paper",
+          "quantity": 20,
+          "unitPrice": 5,
+          "amount": 100
+        },
+        {
+          "description": "Printer toner",
+          "quantity": 1,
+          "unitPrice": 50,
+          "amount": 50
+        }
+      ],
+      "subtotal": 150,
+      "tax": 30,
+      "total": 180
+    },
+    "context": {
+      "supplierKnown": true,
+      "duplicateExists": false,
+      "duplicateOfApproved": false
+    },
+    "expect": [
+      {
+        "code": "missingField",
+        "field": "invoiceNumber",
+        "message": "Invoice number is missing.",
+        "blocksApproval": true
+      }
+    ]
+  },
+  {
+    "name": "invoice date is missing",
+    "fields": {
+      "supplierName": "Blue Harbor Supplies",
+      "invoiceNumber": "BH-1001",
+      "invoiceDate": null,
+      "dueDate": "2026-12-02",
+      "currency": "EUR",
+      "lines": [
+        {
+          "description": "Copy paper",
+          "quantity": 20,
+          "unitPrice": 5,
+          "amount": 100
+        },
+        {
+          "description": "Printer toner",
+          "quantity": 1,
+          "unitPrice": 50,
+          "amount": 50
+        }
+      ],
+      "subtotal": 150,
+      "tax": 30,
+      "total": 180
+    },
+    "context": {
+      "supplierKnown": true,
+      "duplicateExists": false,
+      "duplicateOfApproved": false
+    },
+    "expect": [
+      {
+        "code": "missingField",
+        "field": "invoiceDate",
+        "message": "Invoice date is missing.",
+        "blocksApproval": true
+      }
+    ]
+  },
+  {
+    "name": "currency is missing",
+    "fields": {
+      "supplierName": "Blue Harbor Supplies",
+      "invoiceNumber": "BH-1001",
+      "invoiceDate": "2026-11-02",
+      "dueDate": "2026-12-02",
+      "currency": null,
+      "lines": [
+        {
+          "description": "Copy paper",
+          "quantity": 20,
+          "unitPrice": 5,
+          "amount": 100
+        },
+        {
+          "description": "Printer toner",
+          "quantity": 1,
+          "unitPrice": 50,
+          "amount": 50
+        }
+      ],
+      "subtotal": 150,
+      "tax": 30,
+      "total": 180
+    },
+    "context": {
+      "supplierKnown": true,
+      "duplicateExists": false,
+      "duplicateOfApproved": false
+    },
+    "expect": [
+      {
+        "code": "missingField",
+        "field": "currency",
+        "message": "Currency is missing.",
+        "blocksApproval": true
+      }
+    ]
+  },
+  {
+    "name": "total is missing",
+    "fields": {
+      "supplierName": "Blue Harbor Supplies",
+      "invoiceNumber": "BH-1001",
+      "invoiceDate": "2026-11-02",
+      "dueDate": "2026-12-02",
+      "currency": "EUR",
+      "lines": [
+        {
+          "description": "Copy paper",
+          "quantity": 20,
+          "unitPrice": 5,
+          "amount": 100
+        },
+        {
+          "description": "Printer toner",
+          "quantity": 1,
+          "unitPrice": 50,
+          "amount": 50
+        }
+      ],
+      "subtotal": 150,
+      "tax": 30,
+      "total": null
+    },
+    "context": {
+      "supplierKnown": true,
+      "duplicateExists": false,
+      "duplicateOfApproved": false
+    },
+    "expect": [
+      {
+        "code": "missingField",
+        "field": "total",
+        "message": "Total is missing.",
+        "blocksApproval": true
+      }
+    ]
+  },
+  {
+    "name": "no lines",
+    "fields": {
+      "supplierName": "Blue Harbor Supplies",
+      "invoiceNumber": "BH-1001",
+      "invoiceDate": "2026-11-02",
+      "dueDate": "2026-12-02",
+      "currency": "EUR",
+      "lines": [],
+      "subtotal": 150,
+      "tax": 30,
+      "total": 180
+    },
+    "context": {
+      "supplierKnown": true,
+      "duplicateExists": false,
+      "duplicateOfApproved": false
+    },
+    "expect": [
+      {
+        "code": "missingField",
+        "field": "lines",
+        "message": "Add at least one line.",
+        "blocksApproval": true
+      }
+    ]
+  },
+  {
+    "name": "line without amount",
+    "fields": {
+      "supplierName": "Blue Harbor Supplies",
+      "invoiceNumber": "BH-1001",
+      "invoiceDate": "2026-11-02",
+      "dueDate": "2026-12-02",
+      "currency": "EUR",
+      "lines": [
+        {
+          "description": "Copy paper",
+          "quantity": 20,
+          "unitPrice": 5,
+          "amount": 100
+        },
+        {
+          "description": "Printer toner",
+          "quantity": 1,
+          "unitPrice": 50,
+          "amount": null
+        }
+      ],
+      "subtotal": 150,
+      "tax": 30,
+      "total": 180
+    },
+    "context": {
+      "supplierKnown": true,
+      "duplicateExists": false,
+      "duplicateOfApproved": false
+    },
+    "expect": [
+      {
+        "code": "missingField",
+        "field": "lines[1].amount",
+        "message": "Line 2: amount is missing.",
+        "blocksApproval": true
+      }
+    ]
+  },
+  {
+    "name": "line without description",
+    "fields": {
+      "supplierName": "Blue Harbor Supplies",
+      "invoiceNumber": "BH-1001",
+      "invoiceDate": "2026-11-02",
+      "dueDate": "2026-12-02",
+      "currency": "EUR",
+      "lines": [
+        {
+          "description": "Copy paper",
+          "quantity": 20,
+          "unitPrice": 5,
+          "amount": 100
+        },
+        {
+          "description": "   ",
+          "quantity": 1,
+          "unitPrice": 50,
+          "amount": 50
+        }
+      ],
+      "subtotal": 150,
+      "tax": 30,
+      "total": 180
+    },
+    "context": {
+      "supplierKnown": true,
+      "duplicateExists": false,
+      "duplicateOfApproved": false
+    },
+    "expect": [
+      {
+        "code": "missingField",
+        "field": "lines[1].description",
+        "message": "Line 2: description is missing.",
+        "blocksApproval": true
+      }
+    ]
+  },
+  {
+    "name": "lines do not add up to subtotal",
+    "fields": {
+      "supplierName": "Blue Harbor Supplies",
+      "invoiceNumber": "BH-1001",
+      "invoiceDate": "2026-11-02",
+      "dueDate": "2026-12-02",
+      "currency": "EUR",
+      "lines": [
+        {
+          "description": "Copy paper",
+          "quantity": 20,
+          "unitPrice": 5,
+          "amount": 100
+        },
+        {
+          "description": "Printer toner",
+          "quantity": 1,
+          "unitPrice": 50,
+          "amount": 50
+        }
+      ],
+      "subtotal": 160,
+      "tax": null,
+      "total": 160
+    },
+    "context": {
+      "supplierKnown": true,
+      "duplicateExists": false,
+      "duplicateOfApproved": false
+    },
+    "expect": [
+      {
+        "code": "totalsMismatch",
+        "field": "subtotal",
+        "message": "Lines add up to 150.00, but the subtotal says 160.00.",
+        "blocksApproval": true
+      }
+    ]
+  },
+  {
+    "name": "subtotal plus tax is not the total",
+    "fields": {
+      "supplierName": "Blue Harbor Supplies",
+      "invoiceNumber": "BH-1001",
+      "invoiceDate": "2026-11-02",
+      "dueDate": "2026-12-02",
+      "currency": "EUR",
+      "lines": [
+        {
+          "description": "Copy paper",
+          "quantity": 20,
+          "unitPrice": 5,
+          "amount": 100
+        },
+        {
+          "description": "Printer toner",
+          "quantity": 1,
+          "unitPrice": 50,
+          "amount": 50
+        }
+      ],
+      "subtotal": 150,
+      "tax": 30,
+      "total": 185
+    },
+    "context": {
+      "supplierKnown": true,
+      "duplicateExists": false,
+      "duplicateOfApproved": false
+    },
+    "expect": [
+      {
+        "code": "totalsMismatch",
+        "field": "total",
+        "message": "Subtotal plus tax is 180.00, but the total says 185.00.",
+        "blocksApproval": true
+      }
+    ]
+  },
+  {
+    "name": "one cent off is accepted",
+    "fields": {
+      "supplierName": "Blue Harbor Supplies",
+      "invoiceNumber": "BH-1001",
+      "invoiceDate": "2026-11-02",
+      "dueDate": "2026-12-02",
+      "currency": "EUR",
+      "lines": [
+        {
+          "description": "Copy paper",
+          "quantity": null,
+          "unitPrice": null,
+          "amount": 49.99
+        },
+        {
+          "description": "Printer toner",
+          "quantity": 1,
+          "unitPrice": 50,
+          "amount": 50
+        }
+      ],
+      "subtotal": 100,
+      "tax": 20,
+      "total": 120
+    },
+    "context": {
+      "supplierKnown": true,
+      "duplicateExists": false,
+      "duplicateOfApproved": false
+    },
+    "expect": []
+  },
+  {
+    "name": "no subtotal: line sum plus tax equals the total",
+    "fields": {
+      "supplierName": "Blue Harbor Supplies",
+      "invoiceNumber": "BH-1001",
+      "invoiceDate": "2026-11-02",
+      "dueDate": "2026-12-02",
+      "currency": "EUR",
+      "lines": [
+        {
+          "description": "Copy paper",
+          "quantity": 20,
+          "unitPrice": 5,
+          "amount": 100
+        },
+        {
+          "description": "Printer toner",
+          "quantity": 1,
+          "unitPrice": 50,
+          "amount": 50
+        }
+      ],
+      "subtotal": null,
+      "tax": 30,
+      "total": 180
+    },
+    "context": {
+      "supplierKnown": true,
+      "duplicateExists": false,
+      "duplicateOfApproved": false
+    },
+    "expect": []
+  },
+  {
+    "name": "no subtotal: the total fits neither way",
+    "fields": {
+      "supplierName": "Blue Harbor Supplies",
+      "invoiceNumber": "BH-1001",
+      "invoiceDate": "2026-11-02",
+      "dueDate": "2026-12-02",
+      "currency": "EUR",
+      "lines": [
+        {
+          "description": "Copy paper",
+          "quantity": 20,
+          "unitPrice": 5,
+          "amount": 100
+        },
+        {
+          "description": "Printer toner",
+          "quantity": 1,
+          "unitPrice": 50,
+          "amount": 50
+        }
+      ],
+      "subtotal": null,
+      "tax": 30,
+      "total": 185
+    },
+    "context": {
+      "supplierKnown": true,
+      "duplicateExists": false,
+      "duplicateOfApproved": false
+    },
+    "expect": [
+      {
+        "code": "totalsMismatch",
+        "field": "total",
+        "message": "Lines plus tax come to 180.00, but the total says 185.00.",
+        "blocksApproval": true
+      }
+    ]
+  },
+  {
+    "name": "no tax counts as zero",
+    "fields": {
+      "supplierName": "Blue Harbor Supplies",
+      "invoiceNumber": "BH-1001",
+      "invoiceDate": "2026-11-02",
+      "dueDate": "2026-12-02",
+      "currency": "EUR",
+      "lines": [
+        {
+          "description": "Copy paper",
+          "quantity": 20,
+          "unitPrice": 5,
+          "amount": 100
+        },
+        {
+          "description": "Printer toner",
+          "quantity": 1,
+          "unitPrice": 50,
+          "amount": 50
+        }
+      ],
+      "subtotal": 150,
+      "tax": null,
+      "total": 150
+    },
+    "context": {
+      "supplierKnown": true,
+      "duplicateExists": false,
+      "duplicateOfApproved": false
+    },
+    "expect": []
+  },
+  {
+    "name": "tax missing and total too high",
+    "fields": {
+      "supplierName": "Blue Harbor Supplies",
+      "invoiceNumber": "BH-1001",
+      "invoiceDate": "2026-11-02",
+      "dueDate": "2026-12-02",
+      "currency": "EUR",
+      "lines": [
+        {
+          "description": "Copy paper",
+          "quantity": 20,
+          "unitPrice": 5,
+          "amount": 100
+        },
+        {
+          "description": "Printer toner",
+          "quantity": 1,
+          "unitPrice": 50,
+          "amount": 50
+        }
+      ],
+      "subtotal": 150,
+      "tax": null,
+      "total": 180
+    },
+    "context": {
+      "supplierKnown": true,
+      "duplicateExists": false,
+      "duplicateOfApproved": false
+    },
+    "expect": [
+      {
+        "code": "totalsMismatch",
+        "field": "total",
+        "message": "Subtotal plus tax is 150.00, but the total says 180.00.",
+        "blocksApproval": true
+      }
+    ]
+  },
+  {
+    "name": "quantity times price differs",
+    "fields": {
+      "supplierName": "Blue Harbor Supplies",
+      "invoiceNumber": "BH-1001",
+      "invoiceDate": "2026-11-02",
+      "dueDate": "2026-12-02",
+      "currency": "EUR",
+      "lines": [
+        {
+          "description": "Copy paper",
+          "quantity": 19,
+          "unitPrice": 5,
+          "amount": 100
+        },
+        {
+          "description": "Printer toner",
+          "quantity": 1,
+          "unitPrice": 50,
+          "amount": 50
+        }
+      ],
+      "subtotal": 150,
+      "tax": 30,
+      "total": 180
+    },
+    "context": {
+      "supplierKnown": true,
+      "duplicateExists": false,
+      "duplicateOfApproved": false
+    },
+    "expect": [
+      {
+        "code": "lineMismatch",
+        "field": "lines[0].amount",
+        "message": "Line 1: quantity × unit price is 95.00, but the amount says 100.00.",
+        "blocksApproval": false
+      }
+    ]
+  },
+  {
+    "name": "duplicate",
+    "fields": {
+      "supplierName": "Blue Harbor Supplies",
+      "invoiceNumber": "BH-1001",
+      "invoiceDate": "2026-11-02",
+      "dueDate": "2026-12-02",
+      "currency": "EUR",
+      "lines": [
+        {
+          "description": "Copy paper",
+          "quantity": 20,
+          "unitPrice": 5,
+          "amount": 100
+        },
+        {
+          "description": "Printer toner",
+          "quantity": 1,
+          "unitPrice": 50,
+          "amount": 50
+        }
+      ],
+      "subtotal": 150,
+      "tax": 30,
+      "total": 180
+    },
+    "context": {
+      "supplierKnown": true,
+      "duplicateExists": true,
+      "duplicateOfApproved": false
+    },
+    "expect": [
+      {
+        "code": "duplicateInvoice",
+        "field": "invoiceNumber",
+        "message": "Another invoice from this supplier already has this number.",
+        "blocksApproval": false
+      }
+    ]
+  },
+  {
+    "name": "new supplier",
+    "fields": {
+      "supplierName": "Blue Harbor Supplies",
+      "invoiceNumber": "BH-1001",
+      "invoiceDate": "2026-11-02",
+      "dueDate": "2026-12-02",
+      "currency": "EUR",
+      "lines": [
+        {
+          "description": "Copy paper",
+          "quantity": 20,
+          "unitPrice": 5,
+          "amount": 100
+        },
+        {
+          "description": "Printer toner",
+          "quantity": 1,
+          "unitPrice": 50,
+          "amount": 50
+        }
+      ],
+      "subtotal": 150,
+      "tax": 30,
+      "total": 180
+    },
+    "context": {
+      "supplierKnown": false,
+      "duplicateExists": false,
+      "duplicateOfApproved": false
+    },
+    "expect": [
+      {
+        "code": "unknownSupplier",
+        "field": "supplierName",
+        "message": "New supplier: no approved invoice from it yet.",
+        "blocksApproval": false
+      }
+    ]
+  },
+  {
+    "name": "warnings only can be approved",
+    "fields": {
+      "supplierName": "Blue Harbor Supplies",
+      "invoiceNumber": "BH-1001",
+      "invoiceDate": "2026-11-02",
+      "dueDate": "2026-12-02",
+      "currency": "EUR",
+      "lines": [
+        {
+          "description": "Copy paper",
+          "quantity": 20,
+          "unitPrice": 5,
+          "amount": 100
+        },
+        {
+          "description": "Printer toner",
+          "quantity": 1,
+          "unitPrice": 50,
+          "amount": 50
+        }
+      ],
+      "subtotal": 150,
+      "tax": 30,
+      "total": 180
+    },
+    "context": {
+      "supplierKnown": false,
+      "duplicateExists": true,
+      "duplicateOfApproved": false
+    },
+    "expect": [
+      {
+        "code": "duplicateInvoice",
+        "field": "invoiceNumber",
+        "message": "Another invoice from this supplier already has this number.",
+        "blocksApproval": false
+      },
+      {
+        "code": "unknownSupplier",
+        "field": "supplierName",
+        "message": "New supplier: no approved invoice from it yet.",
+        "blocksApproval": false
+      }
+    ]
+  },
+  {
+    "name": "duplicate of an approved invoice",
+    "fields": {
+      "supplierName": "Blue Harbor Supplies",
+      "invoiceNumber": "BH-1001",
+      "invoiceDate": "2026-11-02",
+      "dueDate": "2026-12-02",
+      "currency": "EUR",
+      "lines": [
+        {
+          "description": "Copy paper",
+          "quantity": 20,
+          "unitPrice": 5,
+          "amount": 100
+        },
+        {
+          "description": "Printer toner",
+          "quantity": 1,
+          "unitPrice": 50,
+          "amount": 50
+        }
+      ],
+      "subtotal": 150,
+      "tax": 30,
+      "total": 180
+    },
+    "context": {
+      "supplierKnown": true,
+      "duplicateExists": true,
+      "duplicateOfApproved": true
+    },
+    "expect": [
+      {
+        "code": "duplicateInvoice",
+        "field": "invoiceNumber",
+        "message": "An approved invoice from this supplier already has this number. Approving this one needs a second confirmation.",
+        "blocksApproval": false
+      }
+    ]
+  },
+  {
+    "name": "line prices include tax, subtotal and tax shown",
+    "fields": {
+      "supplierName": "Blue Harbor Supplies",
+      "invoiceNumber": "BH-1001",
+      "invoiceDate": "2026-11-02",
+      "dueDate": "2026-12-02",
+      "currency": "EUR",
+      "lines": [
+        {
+          "description": "Desk",
+          "quantity": 2,
+          "unitPrice": 300,
+          "amount": 600
+        },
+        {
+          "description": "Office chair",
+          "quantity": 4,
+          "unitPrice": 129,
+          "amount": 516
+        }
+      ],
+      "subtotal": 930,
+      "tax": 186,
+      "total": 1116
+    },
+    "context": {
+      "supplierKnown": true,
+      "duplicateExists": false,
+      "duplicateOfApproved": false
+    },
+    "expect": [
+      {
+        "code": "taxIncluded",
+        "field": "tax",
+        "message": "The line amounts already include the tax of 186.00.",
+        "blocksApproval": false
+      }
+    ]
+  },
+  {
+    "name": "line prices include tax, no subtotal",
+    "fields": {
+      "supplierName": "Blue Harbor Supplies",
+      "invoiceNumber": "BH-1001",
+      "invoiceDate": "2026-11-02",
+      "dueDate": "2026-12-02",
+      "currency": "EUR",
+      "lines": [
+        {
+          "description": "Desk",
+          "quantity": 2,
+          "unitPrice": 300,
+          "amount": 600
+        },
+        {
+          "description": "Office chair",
+          "quantity": 4,
+          "unitPrice": 129,
+          "amount": 516
+        }
+      ],
+      "subtotal": null,
+      "tax": 186,
+      "total": 1116
+    },
+    "context": {
+      "supplierKnown": true,
+      "duplicateExists": false,
+      "duplicateOfApproved": false
+    },
+    "expect": [
+      {
+        "code": "taxIncluded",
+        "field": "tax",
+        "message": "The line amounts already include the tax of 186.00.",
+        "blocksApproval": false
+      }
+    ]
+  },
+  {
+    "name": "line prices include tax but the total is wrong",
+    "fields": {
+      "supplierName": "Blue Harbor Supplies",
+      "invoiceNumber": "BH-1001",
+      "invoiceDate": "2026-11-02",
+      "dueDate": "2026-12-02",
+      "currency": "EUR",
+      "lines": [
+        {
+          "description": "Desk",
+          "quantity": 2,
+          "unitPrice": 300,
+          "amount": 600
+        },
+        {
+          "description": "Office chair",
+          "quantity": 4,
+          "unitPrice": 129,
+          "amount": 516
+        }
+      ],
+      "subtotal": 930,
+      "tax": 186,
+      "total": 1200
+    },
+    "context": {
+      "supplierKnown": true,
+      "duplicateExists": false,
+      "duplicateOfApproved": false
+    },
+    "expect": [
+      {
+        "code": "totalsMismatch",
+        "field": "subtotal",
+        "message": "Lines add up to 1116.00, but the subtotal says 930.00.",
+        "blocksApproval": true
+      },
+      {
+        "code": "totalsMismatch",
+        "field": "total",
+        "message": "Subtotal plus tax is 1116.00, but the total says 1200.00.",
+        "blocksApproval": true
+      }
+    ]
+  },
+  {
+    "name": "lines match the total but subtotal plus tax does not",
+    "fields": {
+      "supplierName": "Blue Harbor Supplies",
+      "invoiceNumber": "BH-1001",
+      "invoiceDate": "2026-11-02",
+      "dueDate": "2026-12-02",
+      "currency": "EUR",
+      "lines": [
+        {
+          "description": "Desk",
+          "quantity": 2,
+          "unitPrice": 300,
+          "amount": 600
+        },
+        {
+          "description": "Office chair",
+          "quantity": 4,
+          "unitPrice": 129,
+          "amount": 516
+        }
+      ],
+      "subtotal": 900,
+      "tax": 186,
+      "total": 1116
+    },
+    "context": {
+      "supplierKnown": true,
+      "duplicateExists": false,
+      "duplicateOfApproved": false
+    },
+    "expect": [
+      {
+        "code": "totalsMismatch",
+        "field": "subtotal",
+        "message": "Lines add up to 1116.00, but the subtotal says 900.00.",
+        "blocksApproval": true
+      },
+      {
+        "code": "totalsMismatch",
+        "field": "total",
+        "message": "Subtotal plus tax is 1086.00, but the total says 1116.00.",
+        "blocksApproval": true
+      }
+    ]
+  },
+  {
+    "name": "no total: sum checks that need it are skipped, only \"Total is missing.\" is reported",
+    "fields": {
+      "supplierName": "Blue Harbor Supplies",
+      "invoiceNumber": "BH-1001",
+      "invoiceDate": "2026-11-02",
+      "dueDate": "2026-12-02",
+      "currency": "EUR",
+      "lines": [
+        {
+          "description": "Desk",
+          "quantity": 2,
+          "unitPrice": 300,
+          "amount": 600
+        },
+        {
+          "description": "Office chair",
+          "quantity": 4,
+          "unitPrice": 129,
+          "amount": 516
+        }
+      ],
+      "subtotal": null,
+      "tax": 186,
+      "total": null
+    },
+    "context": {
+      "supplierKnown": true,
+      "duplicateExists": false,
+      "duplicateOfApproved": false
+    },
+    "expect": [
+      {
+        "code": "missingField",
+        "field": "total",
+        "message": "Total is missing.",
+        "blocksApproval": true
+      }
+    ]
+  },
+  {
+    "name": "no total and lines do not add up to the subtotal",
+    "fields": {
+      "supplierName": "Blue Harbor Supplies",
+      "invoiceNumber": "BH-1001",
+      "invoiceDate": "2026-11-02",
+      "dueDate": "2026-12-02",
+      "currency": "EUR",
+      "lines": [
+        {
+          "description": "Copy paper",
+          "quantity": 20,
+          "unitPrice": 5,
+          "amount": 100
+        },
+        {
+          "description": "Printer toner",
+          "quantity": 1,
+          "unitPrice": 50,
+          "amount": 50
+        }
+      ],
+      "subtotal": 160,
+      "tax": 30,
+      "total": null
+    },
+    "context": {
+      "supplierKnown": true,
+      "duplicateExists": false,
+      "duplicateOfApproved": false
+    },
+    "expect": [
+      {
+        "code": "missingField",
+        "field": "total",
+        "message": "Total is missing.",
+        "blocksApproval": true
+      },
+      {
+        "code": "totalsMismatch",
+        "field": "subtotal",
+        "message": "Lines add up to 150.00, but the subtotal says 160.00.",
+        "blocksApproval": true
+      }
+    ]
+  },
+  {
+    "name": "credit note adds up",
+    "fields": {
+      "supplierName": "Blue Harbor Supplies",
+      "invoiceNumber": "BH-1001",
+      "invoiceDate": "2026-11-02",
+      "dueDate": "2026-12-02",
+      "currency": "EUR",
+      "lines": [
+        {
+          "description": "Returned paper",
+          "quantity": -20,
+          "unitPrice": 5,
+          "amount": -100
+        },
+        {
+          "description": "Returned toner",
+          "quantity": -1,
+          "unitPrice": 50,
+          "amount": -50
+        }
+      ],
+      "subtotal": -150,
+      "tax": -30,
+      "total": -180
+    },
+    "context": {
+      "supplierKnown": true,
+      "duplicateExists": false,
+      "duplicateOfApproved": false
+    },
+    "expect": []
+  },
+  {
+    "name": "supplier missing and not known",
+    "fields": {
+      "supplierName": null,
+      "invoiceNumber": "BH-1001",
+      "invoiceDate": "2026-11-02",
+      "dueDate": "2026-12-02",
+      "currency": "EUR",
+      "lines": [
+        {
+          "description": "Copy paper",
+          "quantity": 20,
+          "unitPrice": 5,
+          "amount": 100
+        },
+        {
+          "description": "Printer toner",
+          "quantity": 1,
+          "unitPrice": 50,
+          "amount": 50
+        }
+      ],
+      "subtotal": 150,
+      "tax": 30,
+      "total": 180
+    },
+    "context": {
+      "supplierKnown": false,
+      "duplicateExists": false,
+      "duplicateOfApproved": false
+    },
+    "expect": [
+      {
+        "code": "missingField",
+        "field": "supplierName",
+        "message": "Supplier is missing.",
+        "blocksApproval": true
+      }
+    ]
+  },
+  {
+    "name": "number missing, context says duplicate",
+    "fields": {
+      "supplierName": "Blue Harbor Supplies",
+      "invoiceNumber": null,
+      "invoiceDate": "2026-11-02",
+      "dueDate": "2026-12-02",
+      "currency": "EUR",
+      "lines": [
+        {
+          "description": "Copy paper",
+          "quantity": 20,
+          "unitPrice": 5,
+          "amount": 100
+        },
+        {
+          "description": "Printer toner",
+          "quantity": 1,
+          "unitPrice": 50,
+          "amount": 50
+        }
+      ],
+      "subtotal": 150,
+      "tax": 30,
+      "total": 180
+    },
+    "context": {
+      "supplierKnown": true,
+      "duplicateExists": true,
+      "duplicateOfApproved": false
+    },
+    "expect": [
+      {
+        "code": "missingField",
+        "field": "invoiceNumber",
+        "message": "Invoice number is missing.",
+        "blocksApproval": true
+      }
+    ]
+  },
+  {
+    "name": "unit price with four decimals",
+    "fields": {
+      "supplierName": "Blue Harbor Supplies",
+      "invoiceNumber": "BH-1001",
+      "invoiceDate": "2026-11-02",
+      "dueDate": "2026-12-02",
+      "currency": "EUR",
+      "lines": [
+        {
+          "description": "Envelopes",
+          "quantity": 1000,
+          "unitPrice": 0.0375,
+          "amount": 37.5
+        }
+      ],
+      "subtotal": 37.5,
+      "tax": 7.5,
+      "total": 45
+    },
+    "context": {
+      "supplierKnown": true,
+      "duplicateExists": false,
+      "duplicateOfApproved": false
+    },
+    "expect": []
+  },
+  {
+    "name": "credit note line prices include tax",
+    "fields": {
+      "supplierName": "Blue Harbor Supplies",
+      "invoiceNumber": "BH-1001",
+      "invoiceDate": "2026-11-02",
+      "dueDate": "2026-12-02",
+      "currency": "EUR",
+      "lines": [
+        {
+          "description": "Desk",
+          "quantity": -2,
+          "unitPrice": 300,
+          "amount": -600
+        },
+        {
+          "description": "Office chair",
+          "quantity": -4,
+          "unitPrice": 129,
+          "amount": -516
+        }
+      ],
+      "subtotal": -930,
+      "tax": -186,
+      "total": -1116
+    },
+    "context": {
+      "supplierKnown": true,
+      "duplicateExists": false,
+      "duplicateOfApproved": false
+    },
+    "expect": [
+      {
+        "code": "taxIncluded",
+        "field": "tax",
+        "message": "The line amounts already include the tax of -186.00.",
+        "blocksApproval": false
+      }
+    ]
+  },
+  {
+    "name": "two cents off is not accepted",
+    "fields": {
+      "supplierName": "Blue Harbor Supplies",
+      "invoiceNumber": "BH-1001",
+      "invoiceDate": "2026-11-02",
+      "dueDate": "2026-12-02",
+      "currency": "EUR",
+      "lines": [
+        {
+          "description": "Copy paper",
+          "quantity": null,
+          "unitPrice": null,
+          "amount": 49.98
+        },
+        {
+          "description": "Printer toner",
+          "quantity": 1,
+          "unitPrice": 50,
+          "amount": 50
+        }
+      ],
+      "subtotal": 100,
+      "tax": null,
+      "total": 100
+    },
+    "context": {
+      "supplierKnown": true,
+      "duplicateExists": false,
+      "duplicateOfApproved": false
+    },
+    "expect": [
+      {
+        "code": "totalsMismatch",
+        "field": "subtotal",
+        "message": "Lines add up to 99.98, but the subtotal says 100.00.",
+        "blocksApproval": true
+      }
+    ]
+  },
+  {
+    "name": "tax of zero never gives the tax note",
+    "fields": {
+      "supplierName": "Blue Harbor Supplies",
+      "invoiceNumber": "BH-1001",
+      "invoiceDate": "2026-11-02",
+      "dueDate": "2026-12-02",
+      "currency": "EUR",
+      "lines": [
+        {
+          "description": "Copy paper",
+          "quantity": 20,
+          "unitPrice": 5,
+          "amount": 100
+        },
+        {
+          "description": "Printer toner",
+          "quantity": 1,
+          "unitPrice": 50,
+          "amount": 50
+        }
+      ],
+      "subtotal": 140,
+      "tax": 0,
+      "total": 150
+    },
+    "context": {
+      "supplierKnown": true,
+      "duplicateExists": false,
+      "duplicateOfApproved": false
+    },
+    "expect": [
+      {
+        "code": "totalsMismatch",
+        "field": "subtotal",
+        "message": "Lines add up to 150.00, but the subtotal says 140.00.",
+        "blocksApproval": true
+      },
+      {
+        "code": "totalsMismatch",
+        "field": "total",
+        "message": "Subtotal plus tax is 140.00, but the total says 150.00.",
+        "blocksApproval": true
+      }
+    ]
+  },
+  {
+    "name": "tax of zero never gives the tax note, also when the lines add up to the total",
+    "fields": {
+      "supplierName": "Blue Harbor Supplies",
+      "invoiceNumber": "BH-1001",
+      "invoiceDate": "2026-11-02",
+      "dueDate": "2026-12-02",
+      "currency": "EUR",
+      "lines": [
+        {
+          "description": "Copy paper",
+          "quantity": 10,
+          "unitPrice": 5,
+          "amount": 50
+        },
+        {
+          "description": "Printer toner",
+          "quantity": 1,
+          "unitPrice": 50,
+          "amount": 50
+        }
+      ],
+      "subtotal": 100.02,
+      "tax": 0,
+      "total": 100.01
+    },
+    "context": {
+      "supplierKnown": true,
+      "duplicateExists": false,
+      "duplicateOfApproved": false
+    },
+    "expect": [
+      {
+        "code": "totalsMismatch",
+        "field": "subtotal",
+        "message": "Lines add up to 100.00, but the subtotal says 100.02.",
+        "blocksApproval": true
+      }
+    ]
+  }
+]

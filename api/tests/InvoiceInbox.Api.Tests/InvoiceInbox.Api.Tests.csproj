@@ -15,6 +15,11 @@
     <PackageReference Include="xunit.v3.mtp-v2" Version="4.0.4" />
   </ItemGroup>
 
+  <!-- The cases of the invoice checks, shared with the web tests. -->
+  <ItemGroup>
+    <Content Include="..\..\..\web\src\testing\check-cases.json" Link="check-cases.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
