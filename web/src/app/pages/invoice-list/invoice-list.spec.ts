@@ -403,6 +403,60 @@ describe('InvoiceList', () => {
     expect(address()).toBe('/invoices/abc');
   });
 
+  describe('when the page is left while an action runs', () => {
+    /** Opens another invoice, and returns how often the list had been loaded by then. */
+    async function leave(): Promise<number> {
+      await harness.navigateByUrl('/invoices/other');
+      return store.list.mock.calls.length;
+    }
+
+    it('does not cancel "Retry", shows its message and loads nothing any more', async () => {
+      vi.useFakeTimers();
+      const answer = new Subject<InvoiceSummary>();
+      store.retry.mockReturnValue(answer);
+      await open('/invoices?status=failed', aFailedInvoice({ id: 'abc' }), aProcessingInvoice());
+      await press(button('Retry'));
+
+      const loads = await leave();
+      expect(answer.observed).toBe(true);
+
+      answer.next(aProcessingInvoice({ id: 'abc' }));
+      answer.complete();
+      await message('Reading it again…');
+      await vi.advanceTimersByTimeAsync(4_000);
+      expect(store.list).toHaveBeenCalledTimes(loads);
+      expect(address()).toBe('/invoices/other');
+    });
+
+    it('does not cancel "Type it in", and does not open the review screen afterwards', async () => {
+      const answer = new Subject<InvoiceDetail>();
+      store.enterByHand.mockReturnValue(answer);
+      await open('/invoices?status=failed', aFailedInvoice({ id: 'abc' }));
+      await press(button('Type it in'));
+
+      await leave();
+      expect(answer.observed).toBe(true);
+
+      answer.next(anInvoice({ id: 'abc' }));
+      answer.complete();
+      await settled();
+      expect(address()).toBe('/invoices/other');
+    });
+
+    it.each(['Retry', 'Type it in'])('shows why "%s" failed', async (name) => {
+      const answer = new Subject<never>();
+      store.retry.mockReturnValue(answer);
+      store.enterByHand.mockReturnValue(answer);
+      await open('/invoices?status=failed', aFailedInvoice());
+      await press(button(name));
+
+      const loads = await leave();
+      answer.error(didNotWork);
+      await message('That did not work. Please try again.');
+      expect(store.list).toHaveBeenCalledTimes(loads);
+    });
+  });
+
   it('calls exportCsv from the Approved tab', async () => {
     await open('/invoices', anInvoice({ status: 'approved' }));
     expect(button('Export approved (CSV)')).toBeUndefined();

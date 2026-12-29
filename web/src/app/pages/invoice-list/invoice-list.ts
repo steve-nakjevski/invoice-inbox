@@ -694,7 +694,10 @@ export class InvoiceList {
       id,
       () => this.store.enterByHand(id),
       () => {
-        void this.router.navigate(['/invoices', id]);
+        // Whoever has left the page has gone somewhere else.
+        if (!this.destroyRef.destroyed) {
+          void this.router.navigate(['/invoices', id]);
+        }
       },
     );
   }
@@ -750,12 +753,12 @@ export class InvoiceList {
       return;
     }
     this.busy.update((ids) => new Set(ids).add(id));
+    // Goes on when the page is left: a cancelled "Retry" would count as failed.
     start()
       .pipe(
         finalize(() =>
           this.busy.update((ids) => new Set([...ids].filter((other) => other !== id))),
         ),
-        takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({
         next: done,
