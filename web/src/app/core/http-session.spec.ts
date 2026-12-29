@@ -90,6 +90,14 @@ describe('HttpSession', () => {
     expect(session.email()).toBeNull();
   });
 
+  it('expire() forgets who is signed in without calling the server', async () => {
+    await signInAnswered(204);
+
+    session.expire();
+
+    expect(session.email()).toBeNull();
+  });
+
   it('is not a demo and refuses enterDemo()', async () => {
     expect(session.isDemo).toBe(false);
     await expect(session.enterDemo()).rejects.toThrow();

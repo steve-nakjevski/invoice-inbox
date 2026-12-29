@@ -11,6 +11,9 @@ export abstract class Session {
   abstract signIn(email: string, password: string): Promise<SignInResult>;
   abstract signOut(): Promise<void>;
 
+  /** Forgets who is signed in, without calling the server. For when the server no longer knows. */
+  abstract expire(): void;
+
   /** Only the demo build supports this. */
   abstract enterDemo(): Promise<void>;
 }

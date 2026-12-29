@@ -42,6 +42,10 @@ export class HttpSession extends Session {
     this.currentEmail.set(null);
   }
 
+  override expire(): void {
+    this.currentEmail.set(null);
+  }
+
   override async enterDemo(): Promise<void> {
     throw new Error('The demo is not available here.');
   }
