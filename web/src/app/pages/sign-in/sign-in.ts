@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { afterNextRender, Component, ElementRef, inject, Injector, signal } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
 import { MatCard, MatCardContent } from '@angular/material/card';
@@ -13,6 +13,9 @@ const messages: Record<Exclude<SignInResult, 'ok'>, string> = {
   tooMany: 'Too many tries. Wait a minute and try again.',
   error: 'Sign-in did not work. Please try again.',
 };
+
+const signedOut = 'You are signed out. Sign in again.';
+const incomplete = 'Enter your email and password.';
 
 @Component({
   selector: 'app-sign-in',
@@ -46,7 +49,7 @@ const messages: Record<Exclude<SignInResult, 'ok'>, string> = {
               />
             </mat-form-field>
             <p class="message" role="alert">{{ message() }}</p>
-            <button matButton="filled" type="submit" [disabled]="form.invalid || running()">
+            <button matButton="filled" type="submit" disabledInteractive [disabled]="running()">
               Sign in
             </button>
           </form>
@@ -95,16 +98,27 @@ const messages: Record<Exclude<SignInResult, 'ok'>, string> = {
 export class SignIn {
   private readonly session = inject(Session);
   private readonly router = inject(Router);
+  private readonly injector = inject(Injector);
+  private readonly element = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
 
   protected readonly form = inject(NonNullableFormBuilder).group({
     email: ['', Validators.required],
     password: ['', Validators.required],
   });
   protected readonly running = signal(false);
-  protected readonly message = signal('');
+  protected readonly message = signal(this.session.expired() ? signedOut : '');
+
+  constructor() {
+    this.focus('input');
+  }
 
   protected async submit(): Promise<void> {
-    if (this.form.invalid || this.running()) {
+    if (this.running()) {
+      return;
+    }
+    if (this.form.invalid) {
+      this.message.set(incomplete);
+      this.focus('input.ng-invalid');
       return;
     }
 
@@ -125,5 +139,12 @@ export class SignIn {
     } finally {
       this.running.set(false);
     }
+  }
+
+  private focus(selector: string): void {
+    afterNextRender(
+      { read: () => this.element.querySelector<HTMLElement>(selector)?.focus() },
+      { injector: this.injector },
+    );
   }
 }

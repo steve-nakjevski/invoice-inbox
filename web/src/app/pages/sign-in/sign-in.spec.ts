@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { SignInResult } from '../../core/models';
@@ -6,24 +7,34 @@ import { SignIn } from './sign-in';
 
 describe('SignIn', () => {
   const signIn = vi.fn<Session['signIn']>();
+  const expired = signal(false);
   let fixture: ComponentFixture<SignIn>;
   let page: HTMLElement;
 
   beforeEach(async () => {
     signIn.mockReset();
+    expired.set(false);
     TestBed.configureTestingModule({
-      providers: [provideRouter([]), { provide: Session, useValue: { signIn } }],
+      providers: [provideRouter([]), { provide: Session, useValue: { signIn, expired } }],
     });
+    await open();
+  });
+
+  async function open(): Promise<void> {
     fixture = TestBed.createComponent(SignIn);
     page = fixture.nativeElement;
     await fixture.whenStable();
-  });
+  }
+
+  const field = (type: 'email' | 'password') =>
+    page.querySelector<HTMLInputElement>(`input[type=${type}]`)!;
+  const isDisabled = () => button().getAttribute('aria-disabled') === 'true';
 
   const button = () => page.querySelector<HTMLButtonElement>('button[type=submit]')!;
   const message = () => page.querySelector('[role=alert]')!.textContent.trim();
 
   async function fill(type: 'email' | 'password', value: string): Promise<void> {
-    const input = page.querySelector<HTMLInputElement>(`input[type=${type}]`)!;
+    const input = field(type);
     input.value = value;
     input.dispatchEvent(new Event('input'));
     await fixture.whenStable();
@@ -36,12 +47,33 @@ describe('SignIn', () => {
     await fixture.whenStable();
   }
 
-  it('disables the button until both fields are filled', async () => {
-    expect(button().disabled).toBe(true);
+  it('starts in the email field, without a message', () => {
+    expect(document.activeElement).toBe(field('email'));
+    expect(message()).toBe('');
+  });
+
+  it('says so when the session has ended by itself, until the next try', async () => {
+    expired.set(true);
+    await open();
+    expect(message()).toBe('You are signed out. Sign in again.');
+
+    signIn.mockResolvedValue('wrong');
+    await submit();
+    expect(message()).toBe('Email or password is not right.');
+  });
+
+  it('says what is missing and goes to that field', async () => {
+    button().click();
+    await fixture.whenStable();
+    expect(message()).toBe('Enter your email and password.');
+    expect(document.activeElement).toBe(field('email'));
+
     await fill('email', 'demo@example.com');
-    expect(button().disabled).toBe(true);
-    await fill('password', 'secret-password');
-    expect(button().disabled).toBe(false);
+    button().click();
+    await fixture.whenStable();
+    expect(message()).toBe('Enter your email and password.');
+    expect(document.activeElement).toBe(field('password'));
+    expect(signIn).not.toHaveBeenCalled();
   });
 
   it('shows "Email or password is not right." when signIn returns "wrong"', async () => {
@@ -66,7 +98,7 @@ describe('SignIn', () => {
     signIn.mockRejectedValue(new Error('No answer'));
     await submit();
     expect(message()).toBe('Sign-in did not work. Please try again.');
-    expect(button().disabled).toBe(false);
+    expect(isDisabled()).toBe(false);
   });
 
   it('goes to /invoices after "ok"', async () => {
@@ -84,13 +116,15 @@ describe('SignIn', () => {
     let finish!: (result: SignInResult) => void;
     signIn.mockReturnValue(new Promise((resolve) => (finish = resolve)));
     await submit();
-    expect(button().disabled).toBe(true);
+    expect(isDisabled()).toBe(true);
+    // Not really disabled, or it would lose the keyboard focus.
+    expect(button().disabled).toBe(false);
     expect(message()).toBe('');
 
     page.querySelector('form')!.dispatchEvent(new Event('submit'));
     expect(signIn).toHaveBeenCalledTimes(2);
 
     finish('wrong');
-    await vi.waitFor(() => expect(button().disabled).toBe(false));
+    await vi.waitFor(() => expect(isDisabled()).toBe(false));
   });
 });
