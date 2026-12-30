@@ -98,33 +98,36 @@ const columns = ['supplier', 'number', 'date', 'total', 'received', 'source'];
     </div>
 
     <section>
-      <div class="bar">
-        <nav
-          mat-tab-nav-bar
-          mat-stretch-tabs="false"
-          disablePagination
-          aria-label="Invoices by status"
-          [tabPanel]="panel"
-        >
-          @for (tab of tabs; track tab) {
-            <a
-              mat-tab-link
-              [attr.data-copy]="tab"
-              routerLink="/invoices"
-              [queryParams]="tab === 'needsReview' ? {} : { status: tab }"
-              [active]="tab === status()"
-            >
-              <span class="tab">
-                {{ statusNames[tab] }}
-                @if (counts(); as counts) {
-                  <span class="count">{{ counts[tab] }}</span>
-                }
-              </span>
-            </a>
-          }
-        </nav>
+      <nav
+        mat-tab-nav-bar
+        mat-stretch-tabs="false"
+        disablePagination
+        aria-label="Invoices by status"
+        [tabPanel]="panel"
+      >
+        @for (tab of tabs; track tab) {
+          <a
+            mat-tab-link
+            [attr.data-copy]="tab"
+            routerLink="/invoices"
+            [queryParams]="tab === 'needsReview' ? {} : { status: tab }"
+            [active]="tab === status()"
+          >
+            <span class="tab">
+              {{ statusNames[tab] }}
+              @if (counts(); as counts) {
+                <span class="count">{{ counts[tab] }}</span>
+              }
+            </span>
+          </a>
+        }
+      </nav>
+
+      <mat-tab-nav-panel #panel [attr.data-copy]="status()">
+        <p class="status" role="status">{{ progress() }}</p>
         @if (status() === 'approved') {
           <button
+            class="export"
             matButton="outlined"
             type="button"
             [disabledInteractive]="exporting()"
@@ -134,10 +137,6 @@ const columns = ['supplier', 'number', 'date', 'total', 'received', 'source'];
             {{ exporting() ? 'Preparing…' : 'Export approved (CSV)' }}
           </button>
         }
-      </div>
-
-      <mat-tab-nav-panel #panel [attr.data-copy]="status()">
-        <p class="status" role="status">{{ progress() }}</p>
         @if (invoices(); as invoices) {
           @if (invoices.length > 0) {
             <table
@@ -327,21 +326,9 @@ const columns = ['supplier', 'number', 'date', 'total', 'received', 'source'];
       flex-direction: column;
     }
 
-    /* Without room for both, the button goes above the tabs: they have to touch the paper. */
-    .bar {
-      display: flex;
-      flex-wrap: wrap-reverse;
-      align-items: end;
-      justify-content: space-between;
-      gap: 0 16px;
-      padding: 0 var(--side);
-    }
-
-    .bar button {
-      margin-bottom: 10px;
-    }
-
     nav {
+      flex-shrink: 0;
+      padding: 0 var(--side);
       --mat-tab-container-height: 58px;
       --mat-tab-divider-height: 0;
       --mat-tab-active-indicator-height: 0;
@@ -351,7 +338,6 @@ const columns = ['supplier', 'number', 'date', 'total', 'received', 'source'];
       align-self: end;
       min-width: 0;
       height: 46px;
-      margin-right: 6px;
       padding: 0 18px;
       border-radius: 9px 9px 0 0;
       background: var(--copy);
@@ -360,8 +346,8 @@ const columns = ['supplier', 'number', 'date', 'total', 'received', 'source'];
       --mat-tab-inactive-focus-label-text-color: var(--mat-sys-on-surface);
     }
 
-    nav a:last-child {
-      margin-right: 0;
+    nav a + a {
+      margin-left: 6px;
     }
 
     nav a[aria-selected='true'] {
@@ -392,6 +378,7 @@ const columns = ['supplier', 'number', 'date', 'total', 'received', 'source'];
     }
 
     mat-tab-nav-panel {
+      position: relative;
       display: block;
       flex: 1;
       box-sizing: border-box;
@@ -403,6 +390,13 @@ const columns = ['supplier', 'number', 'date', 'total', 'received', 'source'];
       mat-tab-nav-panel {
         transition: background-color 250ms;
       }
+    }
+
+    /* In line with the tabs. */
+    .export {
+      position: absolute;
+      right: var(--side);
+      bottom: calc(100% + 10px);
     }
 
     /* Every row is a sheet of its own. */
@@ -563,7 +557,35 @@ const columns = ['supplier', 'number', 'date', 'total', 'received', 'source'];
       clip-path: inset(50%);
     }
 
+    /* Without the colours of the paper, lines show where a tab, the paper and a row end. */
+    @media (forced-colors: active) {
+      nav a {
+        border: 1px solid;
+        border-bottom: 0;
+      }
+
+      nav a[aria-selected='true'] {
+        border-width: 4px 1px 0;
+      }
+
+      mat-tab-nav-panel {
+        border-top: 1px solid;
+      }
+
+      .row {
+        outline: 1px solid;
+      }
+    }
+
     @media (max-width: 959px) {
+      /* No room next to the tabs: on the paper, above the rows. */
+      .export {
+        position: relative;
+        right: auto;
+        bottom: auto;
+        margin-bottom: 8px;
+      }
+
       th,
       td {
         padding-inline: 8px;
@@ -623,7 +645,6 @@ const columns = ['supplier', 'number', 'date', 'total', 'received', 'source'];
       }
 
       nav {
-        flex: 1 0 100%;
         --mat-tab-container-height: 68px;
       }
 
@@ -631,8 +652,11 @@ const columns = ['supplier', 'number', 'date', 'total', 'received', 'source'];
       nav a[aria-selected='true'] {
         flex: 1 1 auto;
         height: 58px;
-        margin-right: 3px;
         padding: 0 4px;
+      }
+
+      nav a + a {
+        margin-left: 3px;
       }
 
       nav a[aria-selected='true'] {

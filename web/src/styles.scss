@@ -3,6 +3,14 @@
 html {
   height: 100%;
   color-scheme: light;
+
+  // The papers a form in several parts is made of.
+  --yellow-paper: #ffdf70;
+  --blue-paper: #c5ddf4;
+  --pink-paper: #f8bccb;
+  --green-paper: #b4dfb8;
+  --grey-paper: #dcd3c2;
+
   @include mat.theme(
     (
       color: (
@@ -43,13 +51,14 @@ html {
       surface-container-lowest: #fffefa,
       surface-container-low: #f6f7fc,
       surface-container: #f1f3fb,
+      // Dialogs: white like the paper, not a step darker.
       surface-container-high: #fffefa,
       surface-container-highest: #e3e7f7,
       outline: #7883b3,
       outline-variant: #d0d6ec,
       inverse-surface: #1d2a63,
       inverse-on-surface: #fffefa,
-      inverse-primary: #ffdf70,
+      inverse-primary: var(--yellow-paper),
       corner-extra-small: 3px,
       corner-small: 4px,
       corner-medium: 4px,
@@ -59,7 +68,7 @@ html {
     )
   );
 
-  // A white note, because it lies over the dark bar at the top.
+  // A white note, because on the review page it lies over the dark bar at the top.
   --mat-snack-bar-container-color: var(--mat-sys-surface);
   --mat-snack-bar-supporting-text-color: var(--mat-sys-on-surface);
   --mat-snack-bar-button-color: var(--mat-sys-primary);
@@ -72,25 +81,25 @@ html {
   --mat-button-outlined-outline-color: var(--mat-sys-primary);
 }
 
-/* A form in several parts has a different paper for each part. Here each status has its own. */
+/* Each status has its own paper. */
 [data-copy='needsReview'] {
-  --copy: #ffdf70;
+  --copy: var(--yellow-paper);
 }
 
 [data-copy='processing'] {
-  --copy: #c5ddf4;
+  --copy: var(--blue-paper);
 }
 
 [data-copy='failed'] {
-  --copy: #f8bccb;
+  --copy: var(--pink-paper);
 }
 
 [data-copy='approved'] {
-  --copy: #b4dfb8;
+  --copy: var(--green-paper);
 }
 
 [data-copy='rejected'] {
-  --copy: #dcd3c2;
+  --copy: var(--grey-paper);
 }
 
 body {

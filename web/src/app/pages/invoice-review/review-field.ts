@@ -94,7 +94,8 @@ let fields = 0;
 
     mat-form-field.mat-form-field-invalid {
       --mat-form-field-filled-container-color: var(--mat-sys-error-container);
-      --mat-form-field-filled-error-active-indicator-height: 3px;
+      --mat-form-field-filled-active-indicator-height: 3px;
+      --mat-form-field-filled-focus-active-indicator-height: 3px;
     }
 
     mat-form-field.mat-form-field-invalid:focus-within {

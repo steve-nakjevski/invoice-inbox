@@ -84,9 +84,16 @@ const incomplete = 'Enter your email and password.';
       border: 0;
       border-radius: 4px;
       box-shadow:
-        8px 8px 0 #ffdf70,
-        16px 16px 0 #f8bccb,
-        24px 24px 0 #b4dfb8;
+        8px 8px 0 var(--yellow-paper),
+        16px 16px 0 var(--pink-paper),
+        24px 24px 0 var(--green-paper);
+    }
+
+    /* Shadows and colours are gone there. */
+    @media (forced-colors: active) {
+      mat-card {
+        border: 1px solid;
+      }
     }
 
     h1 {

@@ -60,7 +60,7 @@ import { MatSnackBar } from '@angular/material/snack-bar';
         border-color 150ms;
     }
 
-    label:not(.disabled):hover {
+    label:not(.disabled, .dragging):hover {
       background: var(--mat-sys-surface-container);
     }
 

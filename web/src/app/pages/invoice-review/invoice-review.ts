@@ -342,6 +342,13 @@ const notTheLatest = 'The latest version of this invoice could not be loaded.';
       outline: 2px solid var(--mat-sys-primary);
     }
 
+    /* Without the colour around them, a line shows where each part ends. */
+    @media (forced-colors: active) {
+      :is(section, app-pdf-pane):not(:focus-visible) {
+        outline: 1px solid;
+      }
+    }
+
     .scroll {
       display: grid;
       align-content: start;

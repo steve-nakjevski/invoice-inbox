@@ -10,5 +10,5 @@ RUN npx ng build
 
 FROM nginx:1.30.9-alpine
 COPY nginx/default.conf.template /etc/nginx/templates/default.conf.template
-COPY --from=build /source/dist/web/browser /usr/share/nginx/html
+COPY --from=build /source/dist/web/browser /source/dist/web/3rdpartylicenses.txt /usr/share/nginx/html/
 EXPOSE 8080
