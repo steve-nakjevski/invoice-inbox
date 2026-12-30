@@ -223,7 +223,7 @@ import { Icon } from '../ui/icon';
       }
     }
 
-    /* The pages go from edge to edge, because each has its own paper. */
+    /* The pages go from edge to edge, and each sets its own space at the sides. */
     main {
       display: flex;
       flex: 1;

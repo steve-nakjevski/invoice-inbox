@@ -32,7 +32,7 @@ export function ask(dialog: MatDialog, question: Question): Observable<boolean> 
     <mat-dialog-content id="confirm-text">{{ question.text }}</mat-dialog-content>
     <mat-dialog-actions align="end">
       <button matButton type="button" class="no" mat-dialog-close>Cancel</button>
-      <button matButton="filled" type="button" class="yes" [mat-dialog-close]="true">
+      <button matButton="filled" type="button" [mat-dialog-close]="true">
         {{ question.yes }}
       </button>
     </mat-dialog-actions>

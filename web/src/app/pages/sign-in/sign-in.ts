@@ -35,7 +35,7 @@ const incomplete = 'Enter your email and password.';
           <button matButton="filled" type="button" (click)="enterDemo()">Try the demo</button>
           <p class="demo-note">Sample invoices only. Nothing you change leaves your browser.</p>
         } @else {
-          <form [formGroup]="form" (ngSubmit)="submit()">
+          <form #entered="ngForm" [formGroup]="form" (ngSubmit)="submit()">
             <label for="email">Email</label>
             <input
               class="input"
@@ -43,6 +43,8 @@ const incomplete = 'Enter your email and password.';
               type="email"
               formControlName="email"
               autocomplete="username"
+              aria-required="true"
+              [attr.aria-invalid]="entered.submitted && form.controls.email.invalid"
             />
             <label for="password">Password</label>
             <input
@@ -51,6 +53,8 @@ const incomplete = 'Enter your email and password.';
               type="password"
               formControlName="password"
               autocomplete="current-password"
+              aria-required="true"
+              [attr.aria-invalid]="entered.submitted && form.controls.password.invalid"
             />
             <p class="message" role="alert">{{ message() }}</p>
             <button matButton="filled" type="submit" disabledInteractive [disabled]="running()">

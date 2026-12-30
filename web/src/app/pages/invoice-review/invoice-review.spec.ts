@@ -1060,6 +1060,7 @@ describe('InvoiceReview', () => {
     await settled();
 
     expect(text(page().querySelector('[role=alert]')!)).toContain('This invoice was not found.');
+    expect(TestBed.inject(PageHeader).back()).toBe('open');
 
     store.invoices = [anInvoice({ id: 'unknown' })];
     button('Try again').focus();
@@ -1083,6 +1084,33 @@ describe('InvoiceReview', () => {
 
     await harness.navigateByUrl('/invoices');
     expect(header.back()).toBeNull();
+  });
+
+  it('has the header lead back while the invoice loads', async () => {
+    const header = TestBed.inject(PageHeader);
+    const answer = new Subject<InvoiceDetail>();
+    store.get.mockReturnValueOnce(answer);
+    await open(anInvoice({ status: 'approved' }));
+    expect(header.back()).toBe('open');
+
+    answer.next(anInvoice({ status: 'approved' }));
+    await settled();
+    expect(header.back()).toBe('approved');
+  });
+
+  it('has the header lead back when the invoice could not be loaded', async () => {
+    store.get.mockReturnValueOnce(throwError(() => new StoreError('other', 'No answer.')));
+    await open(anInvoice());
+    expect(button('Try again')).toBeTruthy();
+    expect(TestBed.inject(PageHeader).back()).toBe('open');
+  });
+
+  it('does not lead back to the tab of the invoice before', async () => {
+    await open(anInvoice({ status: 'approved' }));
+    await harness.navigateByUrl('/invoices/unknown');
+    await settled();
+    expect(text(page().querySelector('[role=alert]')!)).toContain('This invoice was not found.');
+    expect(TestBed.inject(PageHeader).back()).toBe('open');
   });
 
   it('says that it is loading until the first answer, and then that it is being read', async () => {

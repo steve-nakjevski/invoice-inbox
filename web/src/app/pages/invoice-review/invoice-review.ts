@@ -539,6 +539,8 @@ export class InvoiceReview {
       .paramMap.pipe(
         map((params) => params.get('id')!),
         tap(() => {
+          // There is a way back from the start. Which tab it leads to, the invoice says.
+          this.header.back.set('open');
           this.invoice.set(null);
           this.form.set(null);
           this.loadError.set(null);

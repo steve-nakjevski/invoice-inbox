@@ -107,6 +107,20 @@ describe('SignIn', () => {
     expect(signIn).not.toHaveBeenCalled();
   });
 
+  it('tells a screen reader that both fields are needed, and which one was refused', async () => {
+    const fields = [field('email'), field('password')];
+    const refused = () => fields.map((input) => input.getAttribute('aria-invalid'));
+    expect(fields.map((input) => input.getAttribute('aria-required'))).toEqual(['true', 'true']);
+    expect(refused()).toEqual(['false', 'false']);
+
+    button().click();
+    await fixture.whenStable();
+    expect(refused()).toEqual(['true', 'true']);
+
+    await fill('email', 'demo@example.com');
+    expect(refused()).toEqual(['false', 'true']);
+  });
+
   it('shows "Email or password is not right." when signIn returns "wrong"', async () => {
     signIn.mockResolvedValue('wrong');
     await submit();
