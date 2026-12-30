@@ -1,0 +1,210 @@
+# The n8n part
+
+[n8n](https://n8n.io) is a tool that runs workflows: small chains of steps. Here it receives the invoices and has AI (the Claude API) read them. The app checks and stores the result.
+
+1. [What the two workflows do](#what-the-two-workflows-do)
+2. [The n8n that comes with the app](#the-n8n-that-comes-with-the-app)
+3. [Use an n8n on another computer on your network](#use-an-n8n-on-another-computer-on-your-network)
+
+## What the two workflows do
+
+**Invoice upload** (`workflows/invoice-upload.json`)
+
+```
+You upload a PDF -> the app stores it and sends it to n8n -> AI reads it
+-> n8n sends the values back -> the app checks them -> "Needs review"
+```
+
+**Invoice mailbox** (`workflows/invoice-mailbox.json`)
+
+```
+A mail arrives -> n8n takes the first PDF in it and sends it to the app -> the app stores it -> AI reads it
+-> n8n sends the values back -> the app checks them -> "Needs review"
+```
+
+If the reading fails, the invoice ends under "Failed". There you can try again or type the values in.
+
+## The n8n that comes with the app
+
+There is nothing to set up. `docker compose up -d --build` starts n8n too, with both workflows and the settings from `.env`. The first start of n8n takes a minute or more; it is ready when `docker compose ps` says "healthy" for `n8n`. An invoice uploaded before n8n is ready fails with "Could not reach the invoice reader."; choose "Retry" a little later.
+
+Run all commands in this part in the folder that holds `docker-compose.yml`.
+
+**The AI key.** Put it in `.env` as `ANTHROPIC_API_KEY`. Without a key, an uploaded invoice fails after a few seconds with "The AI service could not be reached or returned an error." A wrong key or a wrong `AI_MODEL` shows the same message. The cause is in `docker compose logs api`.
+
+**The mailbox.** It is optional. Fill in the four `IMAP_` values in `.env`; [`.env.example`](../.env.example) explains each one.
+
+- Use a mailbox made only for this. Every new mail in it is marked as read, whatever it contains.
+- One mail gives one invoice: the first PDF, attached or placed inside the text. All other files are ignored.
+- The PDF must be in the mail itself. Forward a mail normally, not as an attachment.
+- Mails that arrive while n8n is off are picked up at the next start.
+- A mail that the app could not take shows only in n8n, under "Executions", and is not tried again. Send it again or upload the PDF.
+
+**After a change**
+
+| You changed | Run |
+| --- | --- |
+| a value in `.env` | `docker compose up -d` |
+| a file in `n8n/workflows` | `docker compose restart n8n` |
+
+**Look inside.** Open `http://localhost:5678` on the computer that runs the app. The first person to open it creates the owner account, which exists only in this n8n. "Executions" lists the runs. n8n keeps about three days and about 100 of them, with the mails and PDFs in them.
+
+**Undo changes made in the editor.** n8n does not notice by itself that you changed a workflow or a credential there. These two commands bring back the workflows from the files and the credentials from `.env`:
+
+```
+docker compose exec n8n sh -c "rm -f ~/.n8n/.seeded"
+docker compose restart n8n
+```
+
+## Use an n8n on another computer on your network
+
+For when you already run n8n on another machine at home or in the office.
+
+> **Only on a private network you trust.** These steps let everyone on your network reach the app, over a connection that is not encrypted. Never forward the port to the internet. [How to go back](#go-back-to-the-n8n-that-comes-with-the-app) is below.
+
+Before you start:
+
+- The other n8n must have the same major version as the one in `docker-compose.yml` (3), and other computers must be able to open it.
+- An n8n hosted on the internet cannot reach an app on a home computer. That is not covered here.
+- Port 8080 below is the port of the app. If you changed `WEB_PORT` in `.env`, use that number everywhere instead.
+- The commands for the computer that runs the app are for Windows.
+
+### 1. Find the addresses
+
+On the computer that runs the app, open PowerShell and run:
+
+```
+ipconfig
+```
+
+Note the "IPv4 Address" of the network you use. Below it is called `<app-computer>`. The address of the computer that runs n8n is called `<n8n-computer>`. Replace both, including the angle brackets.
+
+### 2. Change three values in `.env`
+
+```
+WEB_BIND=0.0.0.0
+APP_URL_FOR_N8N=http://<app-computer>:8080
+N8N_WEBHOOK_URL=http://<n8n-computer>:5678/webhook/invoice-upload
+```
+
+The first lets other computers reach the app. The second tells n8n where the app is. The third tells the app where n8n is.
+
+### 3. Open the port in the Windows Firewall
+
+On the computer that runs the app, right-click PowerShell in the Start menu, choose "Run as administrator", and run:
+
+```
+New-NetFirewallRule -DisplayName "Invoice Inbox" -Direction Inbound -Protocol TCP -LocalPort 8080 -Profile Private -Action Allow
+```
+
+The rule works only on networks that Windows treats as private. This must print `Private`:
+
+```
+(Get-NetConnectionProfile).NetworkCategory
+```
+
+If it prints `Public`, change the network to private in the Windows network settings, but only if you trust it.
+
+### 4. Start the app without its own n8n
+
+In the folder that holds `docker-compose.yml`:
+
+```
+docker compose stop n8n
+docker compose up -d db api web
+```
+
+From now on always start the app with the second command. A plain `docker compose up -d` also starts the app's own n8n, and then two of them read the same mailbox.
+
+### 5. Test both directions
+
+On the computer that runs n8n (in Windows PowerShell type `curl.exe` instead of `curl`):
+
+```
+curl http://<app-computer>:8080/api/health
+```
+
+This must print `{"status":"ok"}`. If you see "502 Bad Gateway", the app is still starting: try again after a few seconds.
+
+On the computer that runs the app, in PowerShell:
+
+```
+curl.exe -s -o NUL -w "%{http_code}" http://<n8n-computer>:5678/healthz
+```
+
+This must print `200`. Go on only when both work.
+
+### 6. Set up the other n8n
+
+The names of the buttons are those of n8n 3.7.6. Create the credentials first and import the workflows after that.
+
+**Create the credentials.** On the start page open the tab "Credentials". For each row choose "Create credential", pick the type, and choose "Continue". Click the title to change the name, fill in the fields, and choose "Save".
+
+| Type | Name | Fields |
+| --- | --- | --- |
+| Anthropic | `Claude API key` | API Key: your key for the Claude API |
+| Header Auth | `Reader key` | Name: `X-Api-Key`. Value: the value of `READER_SHARED_KEY` in `.env` |
+| IMAP (only for mail) | `Invoice mailbox` | User, Password, Host and Port of the mailbox. Leave "SSL/TLS" on for port 993 |
+
+**Import the upload workflow.** You need the file `n8n/workflows/invoice-upload.json` on the computer where you open n8n.
+
+1. Choose "Create workflow". Open the menu "..." next to the name of the workflow, choose "Import JSON" and pick the file. If n8n asks "Importing this from an AI tool?", choose "Skip".
+2. Double-click "Receive invoice". **Set "Path" to `invoice-upload`.** n8n replaces it with a random text during the import, and then the app cannot find the workflow.
+3. Check the credential in each of these nodes. Double-click the node, look at the field, and close the node with the X. n8n fills in a credential by itself, and it can be the wrong one if you have several of the same type.
+
+   | Node | Credential |
+   | --- | --- |
+   | Receive invoice | `Reader key` |
+   | Read invoice | `Claude API key` |
+   | Send answer | `Reader key` |
+   | Report failure | `Reader key` |
+
+4. Choose "Publish" at the top right, then "Publish" again in the window that opens.
+
+**Import the mailbox workflow** (only for mail). Import `n8n/workflows/invoice-mailbox.json` in the same way.
+
+1. Double-click "Config" and set `apiBaseUrl` to `http://<app-computer>:8080`. The upload workflow does not need this, because the app sends its address with every PDF.
+2. Check the credentials:
+
+   | Node | Credential |
+   | --- | --- |
+   | Email Trigger (IMAP) | `Invoice mailbox` |
+   | Register invoice | `Reader key` |
+   | Read invoice | `Claude API key` |
+   | Send answer | `Reader key` |
+   | Report failure | `Reader key` |
+
+3. Publish it.
+
+> **Do not put a workflow from your own n8n back into this repository** without setting `apiBaseUrl` in "Config" back to `http://api:8080`. Otherwise you publish an address of your private network.
+
+### 7. Try it
+
+Open `http://localhost:8080` and upload `bramblewood-1041.pdf` from `web/public/demo/invoices`. After a few seconds it is under "Needs review".
+
+### When it does not work
+
+For an upload, first run `docker compose logs api` in the folder that holds `docker-compose.yml`. Look for "could not be handed to the reader".
+
+| What you see | Cause | What to do |
+| --- | --- | --- |
+| The invoice fails at once with "Could not reach the invoice reader." The log says `HttpRequestException`. | n8n is not running, or its address is wrong. | Check `N8N_WEBHOOK_URL` (step 2) and repeat the second test in step 5. |
+| The same message. The log says `status 404`. | The upload workflow is not published, or its path is wrong. | In "Receive invoice" set "Path" to `invoice-upload`, then publish (step 6). |
+| The same message. The log says `status 403`. n8n shows no run. | The keys differ. | Set the value of `Reader key` in n8n to `READER_SHARED_KEY` from `.env`. |
+| The invoice fails with "The AI service could not be reached or returned an error." | The AI key or the model name is wrong, or the AI service is not available. | The log of the app has the reason, in a line with "reported a problem". |
+| The invoice stays under "Processing". In n8n the run failed at "Send answer" or "Report failure". | n8n cannot reach the app, or that node has the wrong credential. | Check `APP_URL_FOR_N8N` (step 2), the first test in step 5, and the credentials (step 6). After 5 minutes you can choose "Retry". |
+| A mail gives no invoice. In n8n the run failed at "Not registered". | The app refused the PDF, or n8n could not reach the app. | Open the failed run; it says why. "Authorization failed" means a wrong `Reader key`. For a connection error check `apiBaseUrl` in "Config" (step 6). Then send the mail again. |
+| A mail gives no invoice, and n8n shows no run. | The mailbox workflow is not published, or n8n cannot open the mailbox. Then "Publish" has a red dot. | Check the credential `Invoice mailbox`, then publish again. |
+
+You find the runs in n8n under the tab "Executions" of each workflow.
+
+### Go back to the n8n that comes with the app
+
+1. In the other n8n, open the mailbox workflow, open the arrow next to "Publish" and choose "Unpublish". Otherwise it keeps taking mails from the mailbox.
+2. In `.env`, set `WEB_BIND`, `APP_URL_FOR_N8N` and `N8N_WEBHOOK_URL` back to the values in `.env.example`.
+3. In the folder that holds `docker-compose.yml`, run `docker compose up -d`.
+4. In PowerShell as administrator, remove the firewall rule:
+
+   ```
+   Remove-NetFirewallRule -DisplayName "Invoice Inbox"
+   ```
