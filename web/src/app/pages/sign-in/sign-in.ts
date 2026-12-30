@@ -42,25 +42,30 @@ const incomplete = 'Enter your email and password.';
         <mat-card-content>
           <h1>Invoice Inbox</h1>
           <p class="description">Invoices arrive, AI reads them, you check and approve.</p>
-          <form [formGroup]="form" (ngSubmit)="submit()">
-            <mat-form-field appearance="outline" hideRequiredMarker>
-              <mat-label>Email</mat-label>
-              <input matInput type="email" formControlName="email" autocomplete="username" />
-            </mat-form-field>
-            <mat-form-field appearance="outline" hideRequiredMarker>
-              <mat-label>Password</mat-label>
-              <input
-                matInput
-                type="password"
-                formControlName="password"
-                autocomplete="current-password"
-              />
-            </mat-form-field>
-            <p class="message" role="alert">{{ message() }}</p>
-            <button matButton="filled" type="submit" disabledInteractive [disabled]="running()">
-              Sign in
-            </button>
-          </form>
+          @if (session.isDemo) {
+            <button matButton="filled" type="button" (click)="enterDemo()">Try the demo</button>
+            <p class="demo-note">Sample invoices only. Nothing you change leaves your browser.</p>
+          } @else {
+            <form [formGroup]="form" (ngSubmit)="submit()">
+              <mat-form-field appearance="outline" hideRequiredMarker>
+                <mat-label>Email</mat-label>
+                <input matInput type="email" formControlName="email" autocomplete="username" />
+              </mat-form-field>
+              <mat-form-field appearance="outline" hideRequiredMarker>
+                <mat-label>Password</mat-label>
+                <input
+                  matInput
+                  type="password"
+                  formControlName="password"
+                  autocomplete="current-password"
+                />
+              </mat-form-field>
+              <p class="message" role="alert">{{ message() }}</p>
+              <button matButton="filled" type="submit" disabledInteractive [disabled]="running()">
+                Sign in
+              </button>
+            </form>
+          }
         </mat-card-content>
       </mat-card>
     </main>
@@ -119,10 +124,20 @@ const incomplete = 'Enter your email and password.';
       margin: 0 0 16px;
       color: var(--mat-sys-error);
     }
+
+    mat-card-content > button {
+      width: 100%;
+    }
+
+    .demo-note {
+      margin: 16px 0 0;
+      color: var(--mat-sys-on-surface-variant);
+      font: var(--mat-sys-body-medium);
+    }
   `,
 })
 export class SignIn {
-  private readonly session = inject(Session);
+  protected readonly session = inject(Session);
   private readonly router = inject(Router);
   private readonly injector = inject(Injector);
   private readonly element = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
@@ -144,7 +159,12 @@ export class SignIn {
   });
 
   constructor() {
-    this.focus('input');
+    this.focus(this.session.isDemo ? 'button' : 'input');
+  }
+
+  protected async enterDemo(): Promise<void> {
+    await this.session.enterDemo();
+    await this.router.navigateByUrl('/invoices');
   }
 
   protected async submit(): Promise<void> {

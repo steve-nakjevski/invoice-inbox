@@ -3,6 +3,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { SignInResult } from '../../core/models';
 import { Session } from '../../core/session';
+import { DATA_PROVIDERS } from '../../data.providers.demo';
 import { SignIn } from './sign-in';
 
 describe('SignIn', () => {
@@ -151,5 +152,31 @@ describe('SignIn', () => {
 
     finish('wrong');
     await vi.waitFor(() => expect(isDisabled()).toBe(false));
+  });
+});
+
+describe('SignIn in the demo', () => {
+  beforeEach(() => localStorage.clear());
+
+  it('shows "Try the demo" and no password field, and goes straight to /invoices', async () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([]), ...DATA_PROVIDERS] });
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    const fixture = TestBed.createComponent(SignIn);
+    await fixture.whenStable();
+    const page: HTMLElement = fixture.nativeElement;
+
+    expect(page.querySelector('input')).toBeNull();
+    expect(page.textContent).toContain(
+      'Sample invoices only. Nothing you change leaves your browser.',
+    );
+    const buttons = page.querySelectorAll('button');
+    expect([...buttons].map((button) => button.textContent.trim())).toEqual(['Try the demo']);
+    expect(document.activeElement).toBe(buttons[0]);
+
+    buttons[0].click();
+    await fixture.whenStable();
+
+    expect(TestBed.inject(Session).email()).toBe('demo@example.com');
+    expect(navigate).toHaveBeenCalledExactlyOnceWith('/invoices');
   });
 });

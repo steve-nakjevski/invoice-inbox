@@ -51,6 +51,14 @@
               "optimization": false,
               "extractLicenses": false,
               "sourceMap": true
+            },
+            "demo": {
+              "fileReplacements": [
+                {
+                  "replace": "src/app/data.providers.ts",
+                  "with": "src/app/data.providers.demo.ts"
+                }
+              ]
             }
           },
           "defaultConfiguration": "production"
@@ -66,6 +74,9 @@
             },
             "development": {
               "buildTarget": "web:build:development"
+            },
+            "demo": {
+              "buildTarget": "web:build:demo"
             }
           },
           "defaultConfiguration": "development"
