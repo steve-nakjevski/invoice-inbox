@@ -13,7 +13,9 @@
         "postProcessAction": "read",
         "format": "resolved",
         "dataPropertyAttachmentsPrefixName": "attachment_",
-        "options": {}
+        "options": {
+          "trackLastMessageId": false
+        }
       },
       "credentials": {
         "imap": {
