@@ -44,13 +44,7 @@ export function ask(dialog: MatDialog, question: Question): Observable<boolean> 
 
     mat-dialog-actions {
       gap: 8px;
-      padding: 8px 24px 20px;
-    }
-
-    .yes {
-      --mat-button-filled-container-color: var(--mat-sys-error);
-      --mat-button-filled-label-text-color: var(--mat-sys-on-error);
-      --mat-button-filled-state-layer-color: var(--mat-sys-on-error);
+      padding: 16px 24px 20px;
     }
   `,
 })

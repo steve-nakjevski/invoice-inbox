@@ -32,6 +32,7 @@ import {
   timer,
 } from 'rxjs';
 import { InvoiceStore } from '../../core/invoice-store';
+import { InvoiceUpload } from '../../core/invoice-upload';
 import { INVOICES_CHANGED } from '../../core/invoices-changed';
 import { InvoiceStatus, InvoiceSummary, InvoiceView, StoreError } from '../../core/models';
 import { LoadingRows } from '../../ui/loading-rows';
@@ -84,21 +85,10 @@ const columns = ['supplier', 'number', 'date', 'total', 'received', 'source'];
           <h1>Invoices</h1>
           <p>Check what was read from each invoice, then approve or reject it.</p>
         </div>
-        @if (!store.canUploadFiles) {
-          <button
-            matButton="filled"
-            type="button"
-            disabledInteractive
-            [disabled]="adding()"
-            (click)="addSample()"
-          >
-            Add a sample invoice
-          </button>
-        }
       </header>
 
       @if (store.canUploadFiles) {
-        <app-upload-drop-zone [disabled]="adding()" (fileChosen)="upload($event)" />
+        <app-upload-drop-zone [disabled]="uploads.busy()" (fileChosen)="uploads.upload($event)" />
       }
     </div>
 
@@ -777,6 +767,7 @@ const columns = ['supplier', 'number', 'date', 'total', 'received', 'source'];
 })
 export class InvoiceList {
   protected readonly store = inject(InvoiceStore);
+  protected readonly uploads = inject(InvoiceUpload);
   private readonly router = inject(Router);
   private readonly snackBar = inject(MatSnackBar);
   private readonly destroyRef = inject(DestroyRef);
@@ -807,7 +798,6 @@ export class InvoiceList {
   protected readonly counts = signal<Record<InvoiceStatus, number> | null>(null);
   protected readonly loadFailed = signal(false);
 
-  protected readonly adding = signal(false);
   /** The ids of the invoices with an action that is still running. */
   protected readonly busy = signal<ReadonlySet<string>>(new Set());
   protected readonly exporting = signal(false);
@@ -853,16 +843,6 @@ export class InvoiceList {
     const selecting = !!getSelection()?.toString();
     if (!onControl && !withKey && !selecting) {
       void this.router.navigate(['/invoices', id]);
-    }
-  }
-
-  protected upload(file: File): void {
-    this.add(this.store.upload(file));
-  }
-
-  protected addSample(): void {
-    if (!this.adding()) {
-      this.add(this.store.addSample());
     }
   }
 
@@ -954,26 +934,6 @@ export class InvoiceList {
     // A shown list that could not be reloaded may be outdated, for example after "Retry".
     const outdated = this.loadFailed() && this.invoices() !== null;
     return outdated || !!this.counts()?.processing;
-  }
-
-  private add(added: Observable<InvoiceSummary>): void {
-    this.adding.set(true);
-    // Goes on when the page is left: a file on its way still arrives, and its message is shown.
-    added.pipe(finalize(() => this.adding.set(false))).subscribe({
-      next: ({ status }) => {
-        this.notify(
-          status === 'failed'
-            ? 'Invoice received, but it could not be read. You find it under Failed.'
-            : 'Invoice received. Reading it now…',
-        );
-        this.reload$.next();
-      },
-      error: (error: StoreError) => {
-        this.complain(error);
-        // The file may have arrived although the answer did not.
-        this.reload$.next();
-      },
-    });
   }
 
   /** Runs an action on one invoice, one at a time. */

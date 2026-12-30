@@ -9,12 +9,10 @@ import {
 } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
-import { MatCard, MatCardContent } from '@angular/material/card';
-import { MatFormField, MatLabel } from '@angular/material/form-field';
-import { MatInput } from '@angular/material/input';
 import { Router } from '@angular/router';
 import { SignInResult } from '../../core/models';
 import { Session } from '../../core/session';
+import { Icon } from '../../ui/icon';
 
 const messages: Record<Exclude<SignInResult, 'ok'>, string> = {
   wrong: 'Email or password is not right.',
@@ -27,47 +25,40 @@ const incomplete = 'Enter your email and password.';
 
 @Component({
   selector: 'app-sign-in',
-  imports: [
-    MatButton,
-    MatCard,
-    MatCardContent,
-    MatFormField,
-    MatInput,
-    MatLabel,
-    ReactiveFormsModule,
-  ],
+  imports: [Icon, MatButton, ReactiveFormsModule],
   template: `
     <main>
-      <mat-card appearance="outlined">
-        <mat-card-content>
-          <h1>Invoice Inbox</h1>
-          <p class="description">Invoices arrive, AI reads them, you check and approve.</p>
-          @if (session.isDemo) {
-            <button matButton="filled" type="button" (click)="enterDemo()">Try the demo</button>
-            <p class="demo-note">Sample invoices only. Nothing you change leaves your browser.</p>
-          } @else {
-            <form [formGroup]="form" (ngSubmit)="submit()">
-              <mat-form-field appearance="outline" hideRequiredMarker>
-                <mat-label>Email</mat-label>
-                <input matInput type="email" formControlName="email" autocomplete="username" />
-              </mat-form-field>
-              <mat-form-field appearance="outline" hideRequiredMarker>
-                <mat-label>Password</mat-label>
-                <input
-                  matInput
-                  type="password"
-                  formControlName="password"
-                  autocomplete="current-password"
-                />
-              </mat-form-field>
-              <p class="message" role="alert">{{ message() }}</p>
-              <button matButton="filled" type="submit" disabledInteractive [disabled]="running()">
-                Sign in
-              </button>
-            </form>
-          }
-        </mat-card-content>
-      </mat-card>
+      <div class="panel">
+        <h1><app-icon name="inbox" [size]="26" /> Invoice Inbox</h1>
+        <p class="description">Invoices arrive, AI reads them, you check and approve.</p>
+        @if (session.isDemo) {
+          <button matButton="filled" type="button" (click)="enterDemo()">Try the demo</button>
+          <p class="demo-note">Sample invoices only. Nothing you change leaves your browser.</p>
+        } @else {
+          <form [formGroup]="form" (ngSubmit)="submit()">
+            <label for="email">Email</label>
+            <input
+              class="input"
+              id="email"
+              type="email"
+              formControlName="email"
+              autocomplete="username"
+            />
+            <label for="password">Password</label>
+            <input
+              class="input"
+              id="password"
+              type="password"
+              formControlName="password"
+              autocomplete="current-password"
+            />
+            <p class="message" role="alert">{{ message() }}</p>
+            <button matButton="filled" type="submit" disabledInteractive [disabled]="running()">
+              Sign in
+            </button>
+          </form>
+        }
+      </div>
     </main>
   `,
   styles: `
@@ -76,42 +67,37 @@ const incomplete = 'Enter your email and password.';
       place-items: center;
       box-sizing: border-box;
       min-height: 100dvh;
-      padding: 16px 40px 40px 16px;
-      background: var(--mat-sys-primary);
+      padding: 16px;
     }
 
-    /* A form in several parts: the coloured copies lie under the white one. */
-    mat-card {
+    .panel {
       box-sizing: border-box;
       width: 100%;
-      max-width: 420px;
-      padding: 20px 12px;
-      border: 0;
-      border-radius: 4px;
-      box-shadow:
-        8px 8px 0 var(--yellow-paper),
-        16px 16px 0 var(--pink-paper),
-        24px 24px 0 var(--green-paper);
-    }
-
-    /* Shadows and colours are gone there. */
-    @media (forced-colors: active) {
-      mat-card {
-        border: 1px solid;
-      }
+      max-width: 400px;
+      padding: 32px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-large);
+      background: var(--panel);
     }
 
     h1 {
-      margin: 0 0 10px;
-      font: 750 38px / 1 var(--mat-sys-body-large-font);
-      font-stretch: 115%;
-      letter-spacing: -0.03em;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 0 0 8px;
+      font-size: 24px;
+      font-weight: 650;
+      line-height: 1.2;
+      letter-spacing: -0.015em;
+    }
+
+    app-icon {
+      color: var(--accent);
     }
 
     .description {
       margin: 0 0 24px;
-      color: var(--mat-sys-on-surface-variant);
-      font: var(--mat-sys-body-large);
+      color: var(--ink-2);
     }
 
     form {
@@ -119,20 +105,37 @@ const incomplete = 'Enter your email and password.';
       flex-direction: column;
     }
 
-    .message {
-      min-height: 20px;
-      margin: 0 0 16px;
-      color: var(--mat-sys-error);
+    label {
+      margin-bottom: 5px;
+      color: var(--ink-2);
+      font-size: 13.5px;
+      font-weight: 550;
     }
 
-    mat-card-content > button {
+    .input {
+      margin-bottom: 14px;
+    }
+
+    .message {
+      min-height: 22px;
+      margin: 0 0 12px;
+      color: var(--red);
+    }
+
+    button {
       width: 100%;
     }
 
     .demo-note {
-      margin: 16px 0 0;
-      color: var(--mat-sys-on-surface-variant);
-      font: var(--mat-sys-body-medium);
+      margin: 14px 0 0;
+      color: var(--muted);
+      font-size: 13.5px;
+    }
+
+    @media (max-width: 479px) {
+      .panel {
+        padding: 24px 20px;
+      }
     }
   `,
 })

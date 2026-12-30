@@ -17,7 +17,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatProgressSpinner } from '@angular/material/progress-spinner';
 import { MatSnackBar, MatSnackBarRef } from '@angular/material/snack-bar';
 import { MatTooltip } from '@angular/material/tooltip';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import {
   catchError,
   defer,
@@ -36,6 +36,7 @@ import {
 import { InvoiceStore } from '../../core/invoice-store';
 import { INVOICES_CHANGED } from '../../core/invoices-changed';
 import { InvoiceDetail, InvoiceStatus, StoreError } from '../../core/models';
+import { PageHeader } from '../../core/page-header';
 import { ask } from '../../ui/confirm-dialog';
 import { PdfPane } from '../../ui/pdf-pane';
 import { ProblemList } from '../../ui/problem-list';
@@ -71,18 +72,11 @@ const notTheLatest = 'The latest version of this invoice could not be loaded.';
     PdfPane,
     ProblemList,
     ReviewForm,
-    RouterLink,
     StatusChip,
   ],
   template: `
     <p class="status" role="status">{{ progress() }}</p>
-    <header>
-      <a #back class="back" routerLink="/invoices" [queryParams]="tabOf(invoice()?.status)">
-        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-          <path d="M19 12H5m6-6-6 6 6 6" />
-        </svg>
-        Back to invoices
-      </a>
+    <header #top tabindex="-1">
       @if (invoice(); as invoice) {
         <div class="title">
           <h1>{{ invoice.supplierName ?? invoice.originalFileName }}</h1>
@@ -250,26 +244,7 @@ const notTheLatest = 'The latest version of this invoice could not be loaded.';
       align-items: end;
       justify-content: space-between;
       gap: 4px 32px;
-    }
-
-    .back {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      margin-right: max(0px, 100% - 170px);
-      border-radius: var(--mat-sys-corner-extra-small);
-      color: inherit;
-      font: var(--mat-sys-label-large);
-      text-decoration: none;
-    }
-
-    .back:hover {
-      text-decoration: underline;
-    }
-
-    .back:focus-visible {
-      outline: 2px solid var(--mat-sys-primary);
-      outline-offset: 3px;
+      outline: none;
     }
 
     .title {
@@ -488,8 +463,9 @@ export class InvoiceReview {
   private readonly destroyRef = inject(DestroyRef);
   private readonly injector = inject(Injector);
   private readonly changed$ = inject(INVOICES_CHANGED);
+  private readonly header = inject(PageHeader);
   private readonly card = viewChild<ElementRef<HTMLElement>>('card');
-  private readonly back = viewChild.required<ElementRef<HTMLElement>>('back');
+  private readonly top = viewChild.required<ElementRef<HTMLElement>>('top');
 
   protected readonly notTheLatest = notTheLatest;
   private readonly reload$ = new Subject<void>();
@@ -581,7 +557,10 @@ export class InvoiceReview {
         takeUntilDestroyed(),
       )
       .subscribe();
-    this.destroyRef.onDestroy(() => this.dismissComplaint());
+    this.destroyRef.onDestroy(() => {
+      this.dismissComplaint();
+      this.header.back.set(null);
+    });
   }
 
   protected tabOf(status?: InvoiceStatus): { status?: InvoiceStatus } {
@@ -592,7 +571,7 @@ export class InvoiceReview {
     if (!this.invoice()) {
       this.loadError.set(null);
       // The pressed button is gone now.
-      this.back().nativeElement.focus();
+      this.top().nativeElement.focus();
     }
     this.reload$.next();
   }
@@ -705,6 +684,7 @@ export class InvoiceReview {
     const triedAgain = this.loadError() !== null && !!focused?.closest('.outdated');
 
     this.invoice.set(invoice);
+    this.header.back.set(this.decided() ? (invoice.status as 'approved' | 'rejected') : 'open');
     this.loadError.set(null);
     this.outdated.set(false);
     this.otherRefusals.set([]);

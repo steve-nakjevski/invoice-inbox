@@ -652,27 +652,9 @@ describe('InvoiceList', () => {
     expect(answer.observed).toBe(false);
   });
 
-  it('hides the drop zone and shows "Add a sample invoice" when canUploadFiles is false', async () => {
+  it('has no drop zone when canUploadFiles is false', async () => {
     store.canUploadFiles = false;
     await open();
     expect(page().querySelector('app-upload-drop-zone')).toBeNull();
-
-    await press(button('Add a sample invoice'));
-    expect(store.addSample).toHaveBeenCalledOnce();
-    await message('Invoice received. Reading it now…');
-    expect(text(tabs()[1])).toBe('Processing 1');
-  });
-
-  it('adds one sample invoice at a time, and the button keeps the focus', async () => {
-    store.canUploadFiles = false;
-    store.addSample.mockReturnValue(new Subject<InvoiceSummary>());
-    await open();
-    const add = button('Add a sample invoice');
-    add.focus();
-    await press(add);
-    await press(add);
-    expect(store.addSample).toHaveBeenCalledOnce();
-    expect(add.getAttribute('aria-disabled')).toBe('true');
-    expect(add.disabled).toBe(false);
   });
 });

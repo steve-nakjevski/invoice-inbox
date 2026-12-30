@@ -14,7 +14,8 @@ import {
 } from '../../../testing/fake-invoice-store';
 import { INVOICES_CHANGED } from '../../core/invoices-changed';
 import { InvoiceStore } from '../../core/invoice-store';
-import { InvoiceDetail, InvoiceSummary, Problem, StoreError } from '../../core/models';
+import { InvoiceDetail, InvoiceSummary, InvoiceView, Problem, StoreError } from '../../core/models';
+import { PageHeader } from '../../core/page-header';
 import { InvoiceReview } from './invoice-review';
 
 @Component({ template: 'The list' })
@@ -466,8 +467,6 @@ describe('InvoiceReview', () => {
     }
     expect(buttons()).toEqual([]);
     expect(page().querySelector('app-problem-list')).toBeNull();
-    const back = [...page().querySelectorAll('a')].find((a) => text(a) === 'Back to invoices')!;
-    expect(back.getAttribute('href')).toBe('/invoices?status=approved');
   });
 
   it('shows "No values were entered." for a rejected invoice that never had any', async () => {
@@ -1056,20 +1055,34 @@ describe('InvoiceReview', () => {
     expect(page().textContent).not.toContain('typed in by hand');
   });
 
-  it('shows "This invoice was not found." and a way back for an unknown id', async () => {
+  it('shows "This invoice was not found." for an unknown id, and can try again', async () => {
     harness = await RouterTestingHarness.create('/invoices/unknown');
     await settled();
 
     expect(text(page().querySelector('[role=alert]')!)).toContain('This invoice was not found.');
-    const back = [...page().querySelectorAll('a')].find((a) => text(a) === 'Back to invoices')!;
-    expect(back.getAttribute('href')).toBe('/invoices');
 
     store.invoices = [anInvoice({ id: 'unknown' })];
     button('Try again').focus();
     await press('Try again');
     expect(values(['Supplier'])).toEqual(['Example Paper Ltd']);
     // The pressed button is gone.
-    expect(document.activeElement).toBe(back);
+    expect(document.activeElement).toBe(page().querySelector('header'));
+  });
+
+  it.each<[InvoiceView, InvoiceDetail]>([
+    ['open', anInvoice()],
+    ['open', aFailedInvoice()],
+    ['open', aProcessingInvoice()],
+    ['approved', anInvoice({ status: 'approved' })],
+    ['rejected', anInvoice({ status: 'rejected' })],
+  ])('has the header lead back to the %s invoices until it is left', async (view, invoice) => {
+    const header = TestBed.inject(PageHeader);
+    await open(invoice);
+    expect(header.back()).toBe(view);
+    expect(page().querySelector('a[href^="/invoices"]')).toBeNull();
+
+    await harness.navigateByUrl('/invoices');
+    expect(header.back()).toBeNull();
   });
 
   it('says that it is loading until the first answer, and then that it is being read', async () => {

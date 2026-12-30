@@ -29,7 +29,7 @@
                 "input": "public"
               }
             ],
-            "styles": ["node_modules/@fontsource-variable/archivo/wdth.css", "src/styles.scss"]
+            "styles": ["node_modules/@fontsource-variable/hanken-grotesk/wght.css", "src/styles.scss"]
           },
           "configurations": {
             "production": {

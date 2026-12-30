@@ -1,30 +1,72 @@
-import { Component, inject, signal } from '@angular/core';
+import { afterNextRender, Component, inject, Injector, signal } from '@angular/core';
 import { MatButton } from '@angular/material/button';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { MatToolbar } from '@angular/material/toolbar';
 import { Router, RouterLink, RouterOutlet } from '@angular/router';
 import { InvoiceStore } from '../core/invoice-store';
+import { InvoiceUpload } from '../core/invoice-upload';
 import { INVOICES_CHANGED } from '../core/invoices-changed';
+import { PageHeader } from '../core/page-header';
 import { Session } from '../core/session';
+import { Icon } from '../ui/icon';
 
 @Component({
   selector: 'app-shell',
-  imports: [MatButton, MatToolbar, RouterLink, RouterOutlet],
+  imports: [Icon, MatButton, RouterLink, RouterOutlet],
   template: `
     <header>
-      <mat-toolbar>
-        <a routerLink="/invoices">
-          <img src="favicon.svg" width="28" height="28" alt="" />
-          Invoice Inbox
+      <a class="name" routerLink="/invoices">
+        <app-icon name="inbox" [size]="22" />
+        Invoice Inbox
+      </a>
+      @if (session.isDemo) {
+        <span class="demo">Demo</span>
+      }
+      @if (back(); as view) {
+        <a
+          class="back"
+          routerLink="/invoices"
+          [queryParams]="view === 'open' ? {} : { status: view }"
+        >
+          <app-icon name="back" [size]="16" />
+          <span>All<span class="more"> invoices</span></span>
         </a>
+      }
+      <div class="actions">
+        @if (!back()) {
+          @if (store.canUploadFiles) {
+            <button
+              matButton="outlined"
+              type="button"
+              disabledInteractive
+              [disabled]="uploads.busy()"
+              (click)="chooseFile(file)"
+            >
+              <span class="with-icon">
+                <app-icon name="upload" />
+                <span>Upload<span class="more"> invoice</span></span>
+              </span>
+            </button>
+            <input #file type="file" accept="application/pdf" hidden (change)="upload(file)" />
+          } @else {
+            <button
+              matButton="outlined"
+              type="button"
+              disabledInteractive
+              [disabled]="uploads.busy()"
+              (click)="uploads.addSample()"
+            >
+              Add a sample<span class="more"> invoice</span>
+            </button>
+          }
+        }
         @if (session.isDemo) {
-          <span class="stamp">Demo</span>
-          <button matButton type="button" (click)="resetDemo()">Reset demo</button>
+          <button matButton type="button" (click)="resetDemo()">
+            Reset<span class="more"> demo</span>
+          </button>
         } @else {
-          <span class="email" [title]="session.email()">{{ session.email() }}</span>
           <button matButton type="button" (click)="signOut()">Sign out</button>
         }
-      </mat-toolbar>
+      </div>
     </header>
     <main #main tabindex="-1">
       <router-outlet
@@ -45,79 +87,139 @@ import { Session } from '../core/session';
       min-height: 100dvh;
     }
 
-    mat-toolbar {
-      gap: 16px;
+    header {
+      display: flex;
+      flex-shrink: 0;
+      align-items: center;
+      box-sizing: border-box;
       height: 56px;
       padding: 0 24px;
-      --mat-toolbar-container-background-color: var(--mat-sys-primary);
-      --mat-toolbar-container-text-color: var(--mat-sys-on-primary);
+      border-bottom: 1px solid var(--line);
+      background: var(--panel);
+      white-space: nowrap;
     }
 
     a {
       display: flex;
-      flex-shrink: 0;
       align-items: center;
-      gap: 10px;
-      margin-right: auto;
-      border-radius: var(--mat-sys-corner-small);
-      color: inherit;
-      font: 700 18px / 1.2 var(--mat-sys-body-large-font);
-      font-stretch: 112%;
+      border-radius: var(--radius);
       text-decoration: none;
     }
 
-    :is(a, button):focus-visible {
-      outline: 2px solid var(--mat-sys-inverse-primary);
-      outline-offset: 4px;
+    .name {
+      gap: 9px;
+      color: var(--ink);
+      font-size: 17px;
+      font-weight: 650;
+      letter-spacing: -0.01em;
     }
 
-    button:focus-visible {
-      outline-offset: 0;
+    .name app-icon {
+      color: var(--accent);
     }
 
-    .email {
-      overflow: hidden;
-      text-overflow: ellipsis;
-      color: #ccd3ef;
-      font: var(--mat-sys-body-medium);
+    .demo {
+      margin-left: 12px;
+      padding: 1px 8px;
+      border-radius: 4px;
+      background: var(--label);
+      color: var(--ink-2);
+      font-size: 12px;
+      font-weight: 550;
+      line-height: 19px;
     }
 
-    /* Like the status stamps of the invoices, but light, because the bar is dark. */
-    .stamp {
-      flex-shrink: 0;
-      padding: 2px 9px;
-      border: 2px solid currentColor;
-      border-radius: var(--mat-sys-corner-small);
-      color: var(--mat-sys-inverse-primary);
-      font: 700 15px / 1.3 var(--mat-sys-body-large-font);
+    .back {
+      position: relative;
+      gap: 7px;
+      margin-left: 30px;
+      padding: 6px 10px;
+      color: var(--ink-2);
+      font-weight: 550;
     }
 
-    button {
-      flex-shrink: 0;
-      --mat-button-text-state-layer-color: var(--mat-sys-on-primary);
+    .back:hover {
+      color: var(--accent);
     }
 
-    @media (max-width: 479px) {
-      mat-toolbar {
-        gap: 8px;
-        padding: 0 8px 0 16px;
+    /* Between the name of the app and the way back. */
+    .back::before {
+      position: absolute;
+      inset: 4px auto 4px -10px;
+      border-left: 1px solid var(--line-2);
+      content: '';
+    }
+
+    .actions {
+      display: flex;
+      gap: 8px;
+      margin-left: auto;
+    }
+
+    .actions button {
+      min-width: 0;
+    }
+
+    .with-icon {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* Everything still fits at 360 pixels. A screen reader goes on reading the whole name. */
+    @media (max-width: 599px) {
+      header {
+        padding: 0 8px 0 12px;
       }
 
-      .email {
-        font: var(--mat-sys-body-small);
+      .name {
+        gap: 7px;
+        font-size: 16px;
+      }
+
+      .demo {
+        margin-left: 8px;
+        padding: 1px 6px;
+      }
+
+      .back {
+        gap: 5px;
+        margin-left: 14px;
+        padding: 6px;
+      }
+
+      .back::before {
+        left: -6px;
+      }
+
+      .actions {
+        gap: 4px;
+        --mat-button-outlined-horizontal-padding: 10px;
+        --mat-button-text-horizontal-padding: 8px;
+      }
+
+      .more {
+        position: absolute;
+        width: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
       }
     }
 
-    /* Everything in the bar still fits at 360 pixels. Below that, "Reset demo" says enough. */
-    @media (max-width: 374px) {
-      .stamp {
-        padding: 2px 5px;
+    @media (max-width: 379px) {
+      .name {
+        gap: 5px;
       }
-    }
 
-    @media (max-width: 359px) {
-      .stamp {
-        display: none;
+      .demo {
+        margin-left: 6px;
+        padding: 1px 5px;
+      }
+
+      .actions {
+        gap: 2px;
+        --mat-button-outlined-horizontal-padding: 8px;
+        --mat-button-text-horizontal-padding: 6px;
       }
     }
 
@@ -148,20 +250,28 @@ export class Shell {
   protected readonly session = inject(Session);
   /** For a page with "wide" in the data of its route: as high as the window, so that its parts scroll. */
   protected readonly wide = signal(false);
-  private readonly store = inject(InvoiceStore);
+  protected readonly store = inject(InvoiceStore);
+  protected readonly uploads = inject(InvoiceUpload);
+  protected readonly back = inject(PageHeader).back;
   private readonly changed$ = inject(INVOICES_CHANGED);
   private readonly router = inject(Router);
   private readonly snackBar = inject(MatSnackBar);
+  private readonly injector = inject(Injector);
 
   protected opened(main: HTMLElement, wide: boolean): void {
     this.wide.set(wide);
-    // What was pressed on the page before is gone, and the keyboard would start at the top again.
-    const focusIsLost = document.activeElement === document.body;
     // Together with the shell itself, the page only opens once the navigation is over.
     const navigation = this.router.currentNavigation() ?? this.router.lastSuccessfulNavigation();
-    if (focusIsLost && navigation?.previousNavigation) {
-      main.focus({ preventScroll: true });
+    if (!navigation?.previousNavigation) {
+      return;
     }
+    // What was pressed is gone, on the page before or in the header, and the keyboard would start at the top again.
+    const moveLostFocus = () => {
+      if (document.activeElement === document.body) {
+        main.focus({ preventScroll: true });
+      }
+    };
+    afterNextRender({ read: moveLostFocus }, { injector: this.injector });
   }
 
   /** The browser would open a file dropped beside the upload box, and what was typed would be lost. */
@@ -170,6 +280,22 @@ export class Shell {
     if (!event.defaultPrevented && event.dataTransfer?.types.includes('Files')) {
       event.preventDefault();
       event.dataTransfer.dropEffect = 'none';
+    }
+  }
+
+  protected chooseFile(field: HTMLInputElement): void {
+    // A button that only looks disabled can still be pressed.
+    if (!this.uploads.busy()) {
+      field.click();
+    }
+  }
+
+  protected upload(field: HTMLInputElement): void {
+    const file = field.files?.[0];
+    // Emptied, so that the same file can be chosen again.
+    field.value = '';
+    if (file) {
+      this.uploads.upload(file);
     }
   }
 

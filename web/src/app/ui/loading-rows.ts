@@ -1,6 +1,6 @@
 import { Component } from '@angular/core';
 
-/** Empty sheets where a list is about to appear. Says nothing to a screen reader: the page does that. */
+/** Empty rows where a list is about to appear. Says nothing to a screen reader: the page does that. */
 @Component({
   selector: 'app-loading-rows',
   template: `<i></i><i></i><i></i><i></i>`,
@@ -15,10 +15,12 @@ import { Component } from '@angular/core';
 
     i {
       display: block;
+      box-sizing: border-box;
       height: 56px;
       margin-bottom: 6px;
-      border-radius: var(--mat-sys-corner-small);
-      background: color-mix(in srgb, var(--mat-sys-surface) 55%, transparent);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: var(--panel);
     }
 
     @keyframes appear {

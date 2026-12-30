@@ -53,6 +53,11 @@ describe('SignIn', () => {
     expect(message()).toBe('');
   });
 
+  it('names its two fields', () => {
+    expect(field('email').labels![0].textContent.trim()).toBe('Email');
+    expect(field('password').labels![0].textContent.trim()).toBe('Password');
+  });
+
   it('says so when the session has ended by itself, until the next try', async () => {
     expired.set(true);
     await open();
