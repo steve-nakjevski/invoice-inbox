@@ -506,6 +506,22 @@ describe('InvoiceList', () => {
   describe('while something is processing', () => {
     beforeEach(() => vi.useFakeTimers());
 
+    it('goes on while a row is processing that the counts no longer have', async () => {
+      await open('/invoices', aProcessingInvoice());
+      // It was read after its row was fetched and before the invoices were counted.
+      store.list.mockReturnValueOnce(of({ ...noInvoices, items: [aProcessingInvoice()] }));
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(store.list).toHaveBeenCalledTimes(2);
+
+      store.invoices = [anInvoice()];
+      await vi.advanceTimersByTimeAsync(3_100);
+      expect(store.list).toHaveBeenCalledTimes(3);
+      expect(text(rows()[0])).toContain('No problems found');
+
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(store.list).toHaveBeenCalledTimes(3);
+    });
+
     it('asks again only after the last answer has come', async () => {
       await open('/invoices', aProcessingInvoice());
       const slow = new Subject<Answer>();

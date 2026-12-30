@@ -94,6 +94,32 @@ describe('InvoiceRow', () => {
     });
   });
 
+  describe('for a screen reader', () => {
+    /** The link as it is read out, with the names of the icons that have one. */
+    function spoken(): string {
+      const copy = link().cloneNode(true) as HTMLElement;
+      copy
+        .querySelectorAll('[role=img]')
+        .forEach((icon) => icon.replaceWith(icon.getAttribute('aria-label')!));
+      return copy.textContent.replace(/\s+/g, ' ').trim();
+    }
+
+    it.each([
+      ['Must be fixed:', wrongTotal],
+      ['Warning:', duplicate],
+    ])('says "%s" before the title of the problem', async (words, problem) => {
+      await show(anInvoice({ problems: [problem] }));
+      expect(spoken()).toBe(
+        `Example Paper Ltd EP-7, 22 Dec 2026 ${words} ${problem.title} ${problem.message} 1,250.50 EUR`,
+      );
+    });
+
+    it('says nothing before a note', async () => {
+      await show(anInvoice({ problems: [newSupplier] }));
+      expect(spoken()).toBe('Example Paper Ltd EP-7 New supplier 1,250.50 EUR');
+    });
+  });
+
   describe('without a problem', () => {
     it('says "No problems found"', async () => {
       await show(anInvoice());

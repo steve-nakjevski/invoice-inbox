@@ -550,7 +550,9 @@ export class InvoiceList {
   private shouldLoadAgain(): boolean {
     // A shown list that could not be reloaded may be outdated, for example after an upload.
     const outdated = this.loadFailed() && this.invoices() !== null;
-    return outdated || !!this.overview()?.counts.processing;
+    // The rows are fetched before the counts. What is read in between is processing only in its row.
+    const reading = this.invoices()?.some(({ status }) => status === 'processing');
+    return outdated || reading || !!this.overview()?.counts.processing;
   }
 
   /** Whether this page takes what is being dragged. Everything else is up to the page around it. */

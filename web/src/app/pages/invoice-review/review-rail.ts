@@ -11,6 +11,7 @@ import { RouterLink } from '@angular/router';
 import { ReviewQueue } from '../../core/review-queue';
 import { worstProblem } from '../../core/models';
 import { Icon } from '../../ui/icon';
+import { levelInWords } from '../../ui/problem-note';
 import { StatusChip } from '../../ui/status-chip';
 
 /** The other invoices that wait for review, beside the open one. Only where there is room for it. */
@@ -40,10 +41,12 @@ import { StatusChip } from '../../ui/status-chip';
                 <app-status-chip [status]="item.status" />
               } @else if (item.problem; as problem) {
                 <span class="issue" [class.blocking]="problem.level === 'blocking'">
-                  <app-icon
-                    [name]="problem.level === 'blocking' ? 'blocking' : 'warning'"
-                    [size]="14"
-                  />
+                  <span class="mark" role="img" [attr.aria-label]="levelInWords(problem.level)">
+                    <app-icon
+                      [name]="problem.level === 'blocking' ? 'blocking' : 'warning'"
+                      [size]="14"
+                    />
+                  </span>
                   {{ problem.title }}
                 </span>
               } @else {
@@ -159,6 +162,10 @@ import { StatusChip } from '../../ui/status-chip';
       color: var(--red);
     }
 
+    .mark {
+      display: flex;
+    }
+
     .issue app-icon {
       margin-top: 2px;
     }
@@ -171,6 +178,7 @@ import { StatusChip } from '../../ui/status-chip';
 })
 export class ReviewRail {
   protected readonly queue = inject(ReviewQueue);
+  protected readonly levelInWords = levelInWords;
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly links = viewChildren<ElementRef<HTMLElement>>('link');
 

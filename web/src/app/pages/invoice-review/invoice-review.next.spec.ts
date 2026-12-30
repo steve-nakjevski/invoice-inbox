@@ -177,6 +177,36 @@ describe('From one invoice to the next', () => {
       expect(place()).toBe('2 of 3');
     });
 
+    it('says in words whether a problem must be fixed or is a warning', async () => {
+      const duplicate: Problem = {
+        code: 'duplicateInvoice',
+        field: 'invoiceNumber',
+        level: 'warning',
+        title: 'Possible duplicate',
+        message: 'Another invoice from this supplier already has this number.',
+        sum: null,
+      };
+      store.invoices = [
+        { ...one, problems: [wrongTotal] },
+        { ...two, problems: [duplicate] },
+        { ...three, problems: [newSupplier] },
+      ];
+      await open('one');
+
+      const spoken = items().map((item) => {
+        const copy = item.cloneNode(true) as HTMLElement;
+        copy
+          .querySelectorAll('[role=img]')
+          .forEach((icon) => icon.replaceWith(icon.getAttribute('aria-label')!));
+        return text(copy);
+      });
+      expect(spoken).toEqual([
+        "Aspen Paper Must be fixed: Total doesn't add up",
+        'Birch Print Warning: Possible duplicate',
+        'c.pdf New supplier',
+      ]);
+    });
+
     it.each([failed, aProcessingInvoice({ id: 'processing' })])(
       'is there for an invoice that is not read, with none marked ($status)',
       async (invoice) => {

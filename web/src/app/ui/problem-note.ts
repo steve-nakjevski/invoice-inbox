@@ -1,5 +1,5 @@
 import { Component, input } from '@angular/core';
-import { Problem } from '../core/models';
+import { Problem, ProblemLevel } from '../core/models';
 import { Icon } from './icon';
 
 /** The part of a problem that is shown. What a field refuses to take has no title. */
@@ -24,6 +24,11 @@ export function titleAtLine({ field, title }: Problem, line: number | null): str
     : title;
 }
 
+/** What the icon of a problem says to a screen reader. A note has no icon. */
+export function levelInWords(level: ProblemLevel): string {
+  return level === 'blocking' ? 'Must be fixed:' : 'Warning:';
+}
+
 /** One problem in one line: what must be fixed, what needs a look, or only something to know. */
 @Component({
   selector: 'app-problem-note',
@@ -31,11 +36,7 @@ export function titleAtLine({ field, title }: Problem, line: number | null): str
   template: `
     @let shown = note();
     @if (shown.level !== 'note') {
-      <span
-        class="mark"
-        role="img"
-        [attr.aria-label]="shown.level === 'blocking' ? 'Must be fixed:' : 'Warning:'"
-      >
+      <span class="mark" role="img" [attr.aria-label]="levelInWords(shown.level)">
         <app-icon [name]="shown.level" [size]="16" />
       </span>
     }
@@ -77,4 +78,6 @@ export function titleAtLine({ field, title }: Problem, line: number | null): str
 })
 export class ProblemNote {
   readonly note = input.required<Note>();
+
+  protected readonly levelInWords = levelInWords;
 }

@@ -3,6 +3,7 @@ import { Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { InvoiceSummary, worstProblem } from '../../core/models';
 import { Icon } from '../../ui/icon';
+import { levelInWords } from '../../ui/problem-note';
 import { StatusChip } from '../../ui/status-chip';
 
 /** One invoice in the list. The whole row is a link to it. */
@@ -34,7 +35,9 @@ import { StatusChip } from '../../ui/status-chip';
           @case ('needsReview') {
             @if (problem(); as problem) {
               <span class="issue">
-                <app-icon [name]="problem.level === 'blocking' ? 'blocking' : 'warning'" />
+                <span class="mark" role="img" [attr.aria-label]="levelInWords(problem.level)">
+                  <app-icon [name]="problem.level === 'blocking' ? 'blocking' : 'warning'" />
+                </span>
                 <span>
                   {{ problem.title }}
                   @if (further(); as further) {
@@ -165,6 +168,10 @@ import { StatusChip } from '../../ui/status-chip';
       font-weight: 600;
     }
 
+    .mark {
+      display: flex;
+    }
+
     .issue app-icon {
       margin-top: 2px;
     }
@@ -252,6 +259,8 @@ import { StatusChip } from '../../ui/status-chip';
 })
 export class InvoiceRow {
   readonly invoice = input.required<InvoiceSummary>();
+
+  protected readonly levelInWords = levelInWords;
 
   /** The most serious problem, or null when there is nothing more than a note. */
   protected readonly problem = computed(() => {
