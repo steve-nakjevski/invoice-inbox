@@ -2,6 +2,9 @@ import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
+import { FakeInvoiceStore } from '../../testing/fake-invoice-store';
+import { InvoiceStore } from '../core/invoice-store';
+import { INVOICES_CHANGED } from '../core/invoices-changed';
 import { Session } from '../core/session';
 import { Shell } from './shell';
 
@@ -12,6 +15,13 @@ class Page {}
 class OtherPage {}
 
 describe('Shell', () => {
+  const store = new FakeInvoiceStore();
+
+  beforeEach(() => {
+    store.reset.mockReset();
+    TestBed.configureTestingModule({ providers: [{ provide: InvoiceStore, useValue: store }] });
+  });
+
   it('shows the signed-in email and a "Sign out" button that calls signOut()', async () => {
     const signOut = vi.fn<Session['signOut']>().mockResolvedValue();
     TestBed.configureTestingModule({
@@ -81,6 +91,38 @@ describe('Shell', () => {
     await vi.waitFor(() =>
       expect(document.body.textContent).not.toContain('Signing out did not work.'),
     );
+  });
+
+  it('shows "Demo" and a "Reset demo" button that starts the demo again', async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        { provide: Session, useValue: { email: signal('demo@example.com'), isDemo: true } },
+      ],
+    });
+    const steps: string[] = [];
+    store.reset.mockImplementation(() => void steps.push('reset'));
+    vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockImplementation(async (url) => {
+      steps.push(`open ${url}`);
+      return true;
+    });
+    TestBed.inject(INVOICES_CHANGED).subscribe(() => steps.push('load again'));
+    const fixture = TestBed.createComponent(Shell);
+    await fixture.whenStable();
+    const bar = (fixture.nativeElement as HTMLElement).querySelector('header')!;
+
+    expect(bar.querySelector('.stamp')!.textContent).toBe('Demo');
+    expect(bar.textContent).not.toContain('demo@example.com');
+    const buttons = bar.querySelectorAll('button');
+    expect([...buttons].map((button) => button.textContent.trim())).toEqual(['Reset demo']);
+    buttons[0].click();
+
+    await vi.waitFor(() =>
+      expect(document.body.textContent).toContain(
+        'The demo starts again with the six sample invoices.',
+      ),
+    );
+    expect(steps).toEqual(['reset', 'open /invoices', 'load again']);
   });
 
   describe('while something is dragged', () => {

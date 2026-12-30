@@ -3,6 +3,8 @@ import { MatButton } from '@angular/material/button';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatToolbar } from '@angular/material/toolbar';
 import { Router, RouterLink, RouterOutlet } from '@angular/router';
+import { InvoiceStore } from '../core/invoice-store';
+import { INVOICES_CHANGED } from '../core/invoices-changed';
 import { Session } from '../core/session';
 
 @Component({
@@ -15,8 +17,13 @@ import { Session } from '../core/session';
           <img src="favicon.svg" width="28" height="28" alt="" />
           Invoice Inbox
         </a>
-        <span class="email" [title]="session.email()">{{ session.email() }}</span>
-        <button matButton type="button" (click)="signOut()">Sign out</button>
+        @if (session.isDemo) {
+          <span class="stamp">Demo</span>
+          <button matButton type="button" (click)="resetDemo()">Reset demo</button>
+        } @else {
+          <span class="email" [title]="session.email()">{{ session.email() }}</span>
+          <button matButton type="button" (click)="signOut()">Sign out</button>
+        }
       </mat-toolbar>
     </header>
     <main #main tabindex="-1">
@@ -75,6 +82,16 @@ import { Session } from '../core/session';
       font: var(--mat-sys-body-medium);
     }
 
+    /* Like the status stamps of the invoices, but light, because the bar is dark. */
+    .stamp {
+      flex-shrink: 0;
+      padding: 2px 9px;
+      border: 2px solid currentColor;
+      border-radius: var(--mat-sys-corner-small);
+      color: var(--mat-sys-inverse-primary);
+      font: 700 15px / 1.3 var(--mat-sys-body-large-font);
+    }
+
     button {
       flex-shrink: 0;
       --mat-button-text-state-layer-color: var(--mat-sys-on-primary);
@@ -88,6 +105,19 @@ import { Session } from '../core/session';
 
       .email {
         font: var(--mat-sys-body-small);
+      }
+    }
+
+    /* Everything in the bar still fits at 360 pixels. Below that, "Reset demo" says enough. */
+    @media (max-width: 374px) {
+      .stamp {
+        padding: 2px 5px;
+      }
+    }
+
+    @media (max-width: 359px) {
+      .stamp {
+        display: none;
       }
     }
 
@@ -118,6 +148,8 @@ export class Shell {
   protected readonly session = inject(Session);
   /** For a page with "wide" in the data of its route: as high as the window, so that its parts scroll. */
   protected readonly wide = signal(false);
+  private readonly store = inject(InvoiceStore);
+  private readonly changed$ = inject(INVOICES_CHANGED);
   private readonly router = inject(Router);
   private readonly snackBar = inject(MatSnackBar);
 
@@ -139,6 +171,16 @@ export class Shell {
       event.preventDefault();
       event.dataTransfer.dropEffect = 'none';
     }
+  }
+
+  protected async resetDemo(): Promise<void> {
+    this.store.reset();
+    await this.router.navigateByUrl('/invoices');
+    // The list may have been open already.
+    this.changed$.next();
+    this.snackBar.open('The demo starts again with the six sample invoices.', undefined, {
+      duration: 5000,
+    });
   }
 
   protected async signOut(): Promise<void> {

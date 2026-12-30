@@ -162,10 +162,93 @@ function productMatches(product: number, amount: number): boolean {
   return Math.abs(product - amount) <= 0.01 + allowance;
 }
 
-// Half away from zero, as the API writes it. Fifteen digits turn 100.49999999999999 (1.005 in
-// cents) back into 100.5 before it is rounded.
 function money(value: number): string {
-  const cents = Math.round(Number((Math.abs(value) * 100).toPrecision(15)));
-  const sign = value < 0 && cents > 0 ? '-' : '';
-  return sign + (cents / 100).toFixed(2);
+  return roundHalfAway(value, 2).toFixed(2);
+}
+
+const moneyMax = 999_999_999.99;
+const quantityMax = 999_999.9999;
+
+/** What the API refuses to save: the first message of each field, or null when there is nothing. */
+export function fieldErrors(fields: InvoiceFields): Record<string, string> | null {
+  const errors: Record<string, string> = {};
+  const checkText = (field: string, value: string | null, max: number) => {
+    if (value !== null && value.length > max) {
+      errors[field] = `Use at most ${max} characters.`;
+    }
+  };
+  const checkNumber = (field: string, value: number | null, max: number) => {
+    if (value !== null && Math.abs(value) > max) {
+      errors[field] = 'The number is too large.';
+    }
+  };
+
+  checkText('supplierName', fields.supplierName, 200);
+  checkText('invoiceNumber', fields.invoiceNumber, 100);
+  if (fields.currency && !/^[A-Za-z]{3}$/.test(fields.currency)) {
+    errors['currency'] = 'Use a three-letter currency code.';
+  }
+  if (fields.lines.length > 200) {
+    errors['lines'] = 'An invoice can have at most 200 lines.';
+  }
+  fields.lines.forEach((line, i) => {
+    checkText(`lines[${i}].description`, line.description, 500);
+    checkNumber(`lines[${i}].quantity`, line.quantity, quantityMax);
+    checkNumber(`lines[${i}].unitPrice`, line.unitPrice, moneyMax);
+    checkNumber(`lines[${i}].amount`, line.amount, moneyMax);
+  });
+  checkNumber('subtotal', fields.subtotal, moneyMax);
+  checkNumber('tax', fields.tax, moneyMax);
+  checkNumber('total', fields.total, moneyMax);
+
+  // The API looks at the dates only when it can read everything else.
+  if (Object.keys(errors).length === 0) {
+    for (const field of ['invoiceDate', 'dueDate'] as const) {
+      const date = fields[field];
+      if (date !== null && (date < '2000-01-01' || date > '2100-12-31')) {
+        errors[field] = 'The date must be between 2000-01-01 and 2100-12-31.';
+      }
+    }
+  }
+  return Object.keys(errors).length > 0 ? errors : null;
+}
+
+/** The fields as the API stores them: texts on one line, money with two decimals. */
+export function cleanFields(fields: InvoiceFields): InvoiceFields {
+  return {
+    supplierName: tidy(fields.supplierName),
+    invoiceNumber: tidy(fields.invoiceNumber),
+    invoiceDate: fields.invoiceDate,
+    dueDate: fields.dueDate,
+    currency: fields.currency?.toUpperCase() || null,
+    lines: fields.lines.map((line) => ({
+      description: tidy(line.description),
+      quantity: round(line.quantity, 4),
+      unitPrice: round(line.unitPrice, 4),
+      amount: round(line.amount, 2),
+    })),
+    subtotal: round(fields.subtotal, 2),
+    tax: round(fields.tax, 2),
+    total: round(fields.total, 2),
+  };
+}
+
+/** Turns each run of white space into one space, drops invisible characters and trims. Null when nothing is left. */
+export function tidy(value: string | null): string | null {
+  const text = (value ?? '')
+    .replace(/(?!\p{White_Space})[\p{Cc}\p{Cf}]/gu, '')
+    .replace(/\p{White_Space}+/gu, ' ')
+    .replace(/^ | $/g, '');
+  return text || null;
+}
+
+function round(value: number | null, places: number): number | null {
+  return value === null ? null : roundHalfAway(value, places);
+}
+
+// Half away from zero, as the API does it. Fifteen digits turn 100.49999999999999 (1.005 in
+// cents) back into 100.5 before it is rounded.
+function roundHalfAway(value: number, places: number): number {
+  const units = Math.round(Number((Math.abs(value) * 10 ** places).toPrecision(15)));
+  return value < 0 && units > 0 ? -units / 10 ** places : units / 10 ** places;
 }
