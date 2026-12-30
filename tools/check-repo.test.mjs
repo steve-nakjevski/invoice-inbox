@@ -454,3 +454,85 @@ test('ignores id, position and key order of "Read invoice" nodes', () => {
 
     assert.deepEqual(workflowsWith(reader(), moved), []);
 });
+
+test('flags Config addresses that only look local', () => {
+    const web = 'http:' + '//';
+    const samples = [
+        `=${web}{{ 'n8n.mycompany.test' }}`,
+        `=${web}api{{ '.mycompany.test' }}`,
+        `${web}localhost/,${web}n8n.mycompany.test`,
+        `${web}api;${web}n8n.mycompany.test`,
+        `${web}user:pass@api`,
+        `${web}user@localhost`,
+    ];
+
+    for (const value of samples) {
+        assert.deepEqual(workflowsWith(config(value)), one('Config value that is not a service name or localhost address'), value);
+    }
+    for (const value of [`${web}api,${web}my_api-2;${web}localhost`, `=${web}api:8080/{{ $json.id }}`]) {
+        assert.deepEqual(workflowsWith(config(value)), [], value);
+    }
+});
+
+test('accepts "@10.x" as a version only after a package or after nothing', () => {
+    const number = '10.' + '0.1.2';
+
+    for (const sample of [`@${number}`, `use @${number}`, `some-pkg@${number}`, `@scope/pkg@${number}`,
+        `npm lodash@${number}`, `npm i lodash@${number}`, `yarn add lodash@${number}`, `npm install -g lodash@${number}`]) {
+        assert.deepEqual(check('a.md', sample), [], sample);
+    }
+    for (const sample of [`connect as sam@${number}`, `sam@${number} -p 22`, `lodash@${number}`,
+        `ssh build-box@${number}`, `http://my-user@${number}`, `//sam@${number}`, `josé@${number}`]) {
+        assert.deepEqual(check('a.md', sample), ['a.md: private network address'], sample);
+    }
+});
+
+test('does not read a version context across a line break', () => {
+    const number = '10.' + '0.1.2';
+
+    for (const sample of [`version:\n${number}`, `version\r\n= ${number}`, `"version": \n"${number}"`]) {
+        assert.deepEqual(check('a.md', sample), ['a.md: private network address'], sample);
+    }
+    assert.deepEqual(check('a.md', `version:\t"${number}"`), []);
+});
+
+test('reads quoted .env values with escapes, and "NAME: value" lines', () => {
+    const lines = [`A="ab\\"${madeUp}"`, `B="ab\\\\${madeUp}" # note`, `C='ab\\'${madeUp}'`, `D: ${madeUp}`, `export E : "${madeUp}"`];
+
+    assert.deepEqual(secretSettings(lines.join('\n'), ''), [
+        { name: 'A', value: `ab"${madeUp}` },
+        { name: 'B', value: `ab\\${madeUp}` },
+        { name: 'C', value: `ab'${madeUp}` },
+        { name: 'D', value: madeUp },
+        { name: 'E', value: madeUp },
+    ]);
+});
+
+test('finds a value in its JSON form too', () => {
+    const value = `a"b\\${madeUp}`;
+    const secrets = [{ name: 'KEY', value }];
+    const text = JSON.stringify({ key: value });
+
+    assert.deepEqual(findProblems([{ path: 'a.json', text }], secrets), ['a.json: contains the value of KEY']);
+    assert.deepEqual(findProblems([{ path: JSON.stringify(value).slice(1, -1), text: '' }], secrets), [
+        '<KEY>: contains the value of KEY',
+    ]);
+});
+
+test('searches package-lock.json for .env values only', () => {
+    const text = `${madeUp} ${'192.168.' + '1.20'}`;
+
+    assert.deepEqual(checkWith(`KEY=${madeUp}`, 'web/package-lock.json', text), [
+        'web/package-lock.json: contains the value of KEY',
+    ]);
+});
+
+test('the script reads package-lock.json', () => {
+    const result = runOnStaged(
+        `key ${madeUp}`,
+        (file) => writeFileSync(join(dirname(file), '.env'), `KEY=${madeUp}`),
+        'package-lock.json',
+    );
+
+    assert.equal(result.stdout, 'package-lock.json: contains the value of KEY\n');
+});

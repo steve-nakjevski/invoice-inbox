@@ -6,14 +6,19 @@ import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const skippedFiles = /(\.(pdf|png|jpe?g|gif|webp|ico|woff2)|(^|\/)package-lock\.json)$/i;
+const skippedFiles = /\.(pdf|png|jpe?g|gif|webp|ico|woff2)$/i;
+// Generated and full of addresses and hashes, so it is searched for .env values only.
+const lockFile = /(^|\/)package-lock\.json$/i;
 const archiveFile = /\.zip$/i;
 const privateAddress =
     /(?<![\d.])(10(\.\d{1,3}){3}|172\.(1[6-9]|2\d|3[01])(\.\d{1,3}){2}|192\.168(\.\d{1,3}){2}|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])(\.\d{1,3}){2})(?!\.?\d)/g;
 // Where a four-part number that starts with 10 is a version: after "version", or after "@" as in package@number.
-const afterVersionWord = /(\b[Vv]ersion|(?<=[a-z_])Version|_version|\bVERSION|_VERSION)["']?\s*[=:>]\s*["']?[\^~]?$/;
-// An "@" that rather belongs to a log-in at a host.
-const afterHostLogin = /(:\/\/[^\s"'/]*|\b(ssh|scp|sftp|rsync|ping)\b.*|\b(root|admin|administrator|pi|ubuntu|user|deploy))@$/i;
+const afterVersionWord = /(\b[Vv]ersion|(?<=[a-z_])Version|_version|\bVERSION|_VERSION)["']?[ \t]*[=:>][ \t]*["']?[\^~]?$/;
+// "@" with nothing before it, or after what looks like a package: a name with "-" or "/", or one being installed.
+const afterPackage =
+    /((^|[\s"'`([{<>=:,;|])|[-\/][A-Za-z0-9._%+\/-]*|\b(npm|add|install|i)([ \t]+-[\w-]+)*[ \t]+[A-Za-z0-9._%+-]+)@$/;
+// These look like a package too, but are a log-in at a host.
+const afterHostLogin = /(\/\/[^\s"'/]*|\b(ssh|scp|sftp|rsync|ping)\b.*)@$/i;
 const secretPatterns = [
     ['looks like an API key', /sk-ant-[A-Za-z0-9_-]{20,}/],
     ['private key', /-----BEGIN [A-Z0-9 ]*PRIVATE KEY( BLOCK)?-----/],
@@ -31,15 +36,21 @@ const workflowFile = /^n8n\/workflows\/.+\.json$/i;
 const utf16Text = /^[\t\n\f\r\x20-\x7e\xa0-\u024f\u2000-\u2bff\ufe0f\u{1f000}-\u{1faff}]*$/u;
 const shortestSecret = 8;
 
+// Between double quotes Compose reads these escapes, between single quotes only an escaped quote.
+const unescape = (value, quote) =>
+    quote === '"'
+        ? value.replace(/\\(["\\$nrt])/g, (_, character) => ({ n: '\n', r: '\r', t: '\t' })[character] ?? character)
+        : value.replaceAll("\\'", "'");
+
 /** @returns {[string, string][]} the name and value of each setting in the text of an .env file */
 function readSettings(text) {
     return text.split(/\r?\n/).flatMap((line) => {
-        const [, name, rest] = line.match(/^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_.]*)\s*=\s*(.*)$/) ?? [];
+        const [, name, rest] = line.match(/^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_.]*)\s*[=:]\s*(.*)$/) ?? [];
         if (!name) {
             return [];
         }
-        const quoted = rest.match(/^(["'])(.*?)\1/);
-        return [[name, quoted ? quoted[2] : rest.replace(/(^|\s+)#.*$/, '').trim()]];
+        const [, quote, quoted] = rest.match(/^(["'])((?:\\.|(?!\1)[^\\])*)\1/) ?? [];
+        return [[name, quote ? unescape(quoted, quote) : rest.replace(/(^|\s+)#.*$/, '').trim()]];
     });
 }
 
@@ -54,11 +65,16 @@ export function secretSettings(environment, template) {
         .map(([name, value]) => ({ name, value }));
 }
 
+// A value as it is, and as it stands in a JSON file.
+const formsOf = (value) => [value, JSON.stringify(value).slice(1, -1)];
+const containsValue = (text, value) => formsOf(value).some((form) => text.includes(form));
+
 // A path may itself contain a secret value, so it is never printed as it is.
 function redact(text, secrets) {
-    return [...secrets]
-        .sort((a, b) => b.value.length - a.value.length)
-        .reduce((result, { name, value }) => result.replaceAll(value, `<${name}>`), text);
+    return secrets
+        .flatMap(({ name, value }) => formsOf(value).map((form) => ({ name, form })))
+        .sort((a, b) => b.form.length - a.form.length)
+        .reduce((result, { name, form }) => result.replaceAll(form, `<${name}>`), text);
 }
 
 function isVersionNumber(text, { 0: address, index }) {
@@ -67,7 +83,7 @@ function isVersionNumber(text, { 0: address, index }) {
     if (!address.startsWith('10.') || after === ':' || after === '/') {
         return false;
     }
-    return afterVersionWord.test(before) || (before.endsWith('@') && !afterHostLogin.test(before));
+    return afterVersionWord.test(before) || (afterPackage.test(before) && !afterHostLogin.test(before));
 }
 
 const hasPrivateAddress = (text) => [...text.matchAll(privateAddress)].some((match) => !isVersionNumber(text, match));
@@ -95,19 +111,20 @@ function stringsIn(value) {
     return typeof value === 'object' && value !== null ? Object.values(value).flatMap(stringsIn) : [];
 }
 
-// A Compose service name has no dot. An address that cannot be read counts as not local.
+// A Compose service name has no dot. An address that cannot be read, or that holds a log-in, is not local.
 function isLocalAddress(address) {
     if (!URL.canParse(address)) {
         return false;
     }
-    const { hostname } = new URL(address);
-    return hostname === 'localhost' || hostname === '127.0.0.1' || /^[^.[]+$/.test(hostname);
+    const { hostname, username, password } = new URL(address);
+    return !username && !password && (hostname === '127.0.0.1' || /^[A-Za-z0-9_-]+$/.test(hostname));
 }
 
+// In a list of addresses each one is judged, without the separator that follows it.
 const hasOutsideAddress = (node) =>
     stringsIn(node.parameters)
-        .flatMap((value) => value.match(/https?:\/\/[^\s"'`<>]*/gi) ?? [])
-        .some((address) => !isLocalAddress(address));
+        .flatMap((value) => value.match(/https?:\/\/(?:(?!https?:\/\/)[^\s"'`<>])*/gi) ?? [])
+        .some((address) => !isLocalAddress(address.replace(/[,;|]+$/, '')));
 
 const workflowRules = [
     [
@@ -175,6 +192,9 @@ function readInvoiceProblems(files, secrets) {
 function contentProblems(path, text) {
     const problems = [];
 
+    if (lockFile.test(path)) {
+        return problems;
+    }
     if (environmentFile.test(path) && !environmentTemplate.test(path)) {
         problems.push('environment file must not be committed');
     }
@@ -202,7 +222,7 @@ function fileProblems({ path, text, unreadable }, secrets) {
         const notText = unreadable || text.includes('\0');
         problems = [...(notText ? ['not plain text, cannot be checked'] : []), ...contentProblems(path, text)];
     }
-    const found = secrets.filter(({ value }) => path.includes(value) || text.includes(value));
+    const found = secrets.filter(({ value }) => containsValue(path, value) || containsValue(text, value));
     problems.push(...found.map(({ name }) => `contains the value of ${name}`));
 
     return problems.map((reason) => `${redact(path, secrets)}: ${reason}`);
