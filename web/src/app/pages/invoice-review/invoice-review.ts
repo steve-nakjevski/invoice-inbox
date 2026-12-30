@@ -42,11 +42,13 @@ import { Note, ProblemNote } from '../../ui/problem-note';
 import {
   controlAt,
   fieldsOf,
+  hasRefusedField,
   hasValues,
   InvoiceForm,
   invoiceForm,
   ProblemsByControl,
   problemsByControl,
+  refusalOf,
   refuse,
   shownForm,
 } from './invoice-form';
@@ -58,6 +60,7 @@ const pollEveryMs = 3_000;
 const noticeMs = 5_000;
 
 const correctMarked = 'Some values cannot be saved. Correct the marked fields.';
+const shownInRed = 'Some values cannot be saved. The reason is shown in red.';
 const nothingMarked = 'Some values cannot be saved. Check the dates and numbers.';
 const notTheLatest = 'The latest version of this invoice could not be loaded.';
 
@@ -74,7 +77,7 @@ const notTheLatest = 'The latest version of this invoice could not be loaded.';
     ReviewHead,
   ],
   template: `
-    <p class="status" role="status">{{ progress() || found() }}</p>
+    <p class="status" role="status">{{ progress() || refusals() || found() }}</p>
     @if (invoice() && loadError()) {
       <div class="outdated" role="alert">
         <span>{{ notTheLatest }}</span>
@@ -466,17 +469,18 @@ export class InvoiceReview {
   });
   /** What the store refused to save, but has no field of its own. */
   private readonly otherRefusals = signal<Note[]>([]);
-  /** What no field of the form shows. */
-  protected readonly general = computed<Note[]>(() => {
+  /** Found once for each answer, while "lines[1]" still is the line that the check has seen. */
+  private readonly otherProblems = computed<Note[]>(() => {
     const [invoice, form] = [this.invoice(), this.form()];
     if (!form || !invoice || this.decided()) {
       return [];
     }
-    const others = invoice.problems.filter(
+    return invoice.problems.filter(
       ({ field }) => field === null || !showsItself(controlAt(form, field)),
     );
-    return [...this.otherRefusals(), ...others];
   });
+  /** What no field of the form shows. */
+  protected readonly general = computed(() => [...this.otherRefusals(), ...this.otherProblems()]);
   private refused: AbstractControl[] = [];
   /** The complaint this page opened last. It may be closed already. */
   private complaint: MatSnackBarRef<unknown> | null = null;
@@ -490,6 +494,14 @@ export class InvoiceReview {
     this.edits();
     const form = this.form();
     return form !== null && (form.invalid || JSON.stringify(form.getRawValue()) !== this.filled);
+  });
+
+  /** What cannot be saved and is about no single field, for a screen reader. A field says it itself. */
+  protected readonly refusals = computed(() => {
+    this.edits();
+    const lines = this.form()?.controls.lines;
+    const messages = this.otherRefusals().map(({ message }) => message);
+    return [...messages, lines && refusalOf(lines)].filter(Boolean).join(' ');
   });
 
   /** What the last check of this page has found, for a screen reader. Old as soon as somebody types. */
@@ -565,8 +577,7 @@ export class InvoiceReview {
     this.otherRefusals.set([]);
     if (form.invalid) {
       form.markAllAsTouched();
-      this.complain(correctMarked);
-      this.focusFirstMarked();
+      this.showRefusals(form);
       return;
     }
     this.act(invoice, this.store.save(invoice.id, invoice.version, fieldsOf(form)), (saved) => {
@@ -755,8 +766,23 @@ export class InvoiceReview {
       }
     }
     this.otherRefusals.set(others);
-    this.complain(Object.keys(fieldErrors).length > 0 ? correctMarked : nothingMarked);
-    this.focusFirstMarked();
+    this.showRefusals(form);
+  }
+
+  /** Says that the form cannot be saved, and leads to the reason. */
+  private showRefusals(form: InvoiceForm): void {
+    const card = () => this.card()?.nativeElement;
+    if (hasRefusedField(form)) {
+      this.complain(correctMarked);
+      this.focus(() => card()?.querySelector(':is(input, textarea).ng-invalid'));
+    } else if (this.refusals()) {
+      this.complain(shownInRed);
+      const place =
+        this.otherRefusals().length > 0 ? '.general' : 'app-review-lines app-problem-note';
+      this.whenDrawn(() => card()?.querySelector(place)?.scrollIntoView({ block: 'center' }));
+    } else {
+      this.complain(nothingMarked);
+    }
   }
 
   private reload(invoice: InvoiceDetail): void {
@@ -787,12 +813,12 @@ export class InvoiceReview {
     }
   }
 
-  private focusFirstMarked(): void {
-    this.focus(() => this.card()?.nativeElement.querySelector(':is(input, textarea).ng-invalid'));
+  private focus(find: () => HTMLElement | null | undefined): void {
+    this.whenDrawn(() => find()?.focus());
   }
 
-  private focus(find: () => HTMLElement | null | undefined): void {
-    afterNextRender({ read: () => find()?.focus() }, { injector: this.injector });
+  private whenDrawn(read: () => void): void {
+    afterNextRender({ read }, { injector: this.injector });
   }
 
   private notify(message: string): void {

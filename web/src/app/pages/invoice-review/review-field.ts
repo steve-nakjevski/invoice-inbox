@@ -252,6 +252,8 @@ export class ReviewField {
   readonly problems = input<ProblemsByControl>();
   readonly decided = input(false);
   readonly locked = input(false);
+  /** The number of its line, when it is in one. */
+  readonly line = input<number | null>(null);
   /** The title of the box that shows its sum. The box says what is wrong, so the field does not. */
   readonly sumId = input<string | null>(null);
 
@@ -276,7 +278,7 @@ export class ReviewField {
     const refusal = this.refusal();
     const problems = this.found()
       .filter(({ code, sum }) => code !== 'unknownSupplier' && !(sum && this.sumId()))
-      .map(noteAtField);
+      .map((problem) => noteAtField(problem, this.line()));
     return refusal === null ? problems : [{ message: refusal, level: 'blocking' }, ...problems];
   });
   /** How the border looks. */

@@ -6,8 +6,22 @@ import { Icon } from './icon';
 export type Note = Pick<Problem, 'level'> & Partial<Pick<Problem, 'title' | 'message'>>;
 
 /** A problem at its own field. For an empty field the title is enough: the field is right there. */
-export function noteAtField({ code, level, title, message }: Problem): Note {
+export function noteAtField(problem: Problem, line: number | null = null): Note {
+  const { code, level, message } = problem;
+  const title = titleAtLine(problem, line);
   return code === 'missingField' ? { level, title } : { level, title, message };
+}
+
+/**
+ * The title, with the number its line has now. It was written when the line was checked, and since then
+ * a line above it may have been removed.
+ */
+export function titleAtLine({ field, title }: Problem, line: number | null): string {
+  const index = /^lines\[(\d+)\]/.exec(field ?? '')?.[1];
+  const checked = /^Line (\d+)\b/.exec(title);
+  return line !== null && index && checked && Number(checked[1]) === Number(index) + 1
+    ? `Line ${line}${title.slice(checked[0].length)}`
+    : title;
 }
 
 /** One problem in one line: what must be fixed, what needs a look, or only something to know. */

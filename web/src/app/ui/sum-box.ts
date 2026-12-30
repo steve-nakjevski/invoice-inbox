@@ -1,7 +1,8 @@
 import { DecimalPipe } from '@angular/common';
-import { Component, input } from '@angular/core';
+import { Component, computed, input } from '@angular/core';
 import { Problem } from '../core/models';
 import { Icon } from './icon';
+import { titleAtLine } from './problem-note';
 
 /** Under a line that doesn't add up: what the check has worked out. It works out nothing itself. */
 @Component({
@@ -9,7 +10,7 @@ import { Icon } from './icon';
   imports: [DecimalPipe, Icon],
   template: `
     @let sum = problem().sum;
-    <h3 [id]="titleId()"><app-icon name="warning" [size]="16" />{{ problem().title }}</h3>
+    <h3 [id]="titleId()"><app-icon name="warning" [size]="16" />{{ title() }}</h3>
     @if (changed()) {
       <p>Save and check to work it out again.</p>
     } @else if (sum) {
@@ -77,6 +78,8 @@ import { Icon } from './icon';
 })
 export class SumBox {
   readonly problem = input.required<Problem>();
+  /** The number its line has now. */
+  readonly line = input.required<number>();
   /** For the input it is about, so that the title is read out with it. */
   readonly titleId = input.required<string>();
   /** The form is no longer what was checked, so the numbers may be wrong by now. */
@@ -84,4 +87,6 @@ export class SumBox {
   /** Of the line, as they stand in the form. */
   readonly quantity = input.required<string>();
   readonly unitPrice = input.required<string>();
+
+  protected readonly title = computed(() => titleAtLine(this.problem(), this.line()));
 }

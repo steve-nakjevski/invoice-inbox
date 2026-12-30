@@ -43,6 +43,7 @@ import { ReviewField } from './review-field';
             label="Description"
             kind="long"
             [attr.data-field]="field + 'description'"
+            [line]="$index + 1"
             [control]="row.controls.description"
             [problems]="problems()"
             [decided]="decided()"
@@ -53,6 +54,7 @@ import { ReviewField } from './review-field';
             label="Quantity"
             kind="number"
             [attr.data-field]="field + 'quantity'"
+            [line]="$index + 1"
             [control]="row.controls.quantity"
             [problems]="problems()"
             [decided]="decided()"
@@ -63,6 +65,7 @@ import { ReviewField } from './review-field';
             label="Unit price"
             kind="number"
             [attr.data-field]="field + 'unitPrice'"
+            [line]="$index + 1"
             [control]="row.controls.unitPrice"
             [problems]="problems()"
             [decided]="decided()"
@@ -73,6 +76,7 @@ import { ReviewField } from './review-field';
             label="Amount"
             kind="number"
             [attr.data-field]="field + 'amount'"
+            [line]="$index + 1"
             [sumId]="wrong ? sumId : null"
             [control]="row.controls.amount"
             [problems]="problems()"
@@ -93,6 +97,7 @@ import { ReviewField } from './review-field';
           @if (wrong) {
             <app-sum-box
               [problem]="wrong"
+              [line]="$index + 1"
               [titleId]="sumId"
               [changed]="changed()"
               [quantity]="row.controls.quantity.value"
@@ -323,7 +328,9 @@ export class ReviewLines {
   protected readonly notes = computed<readonly Note[]>(() => {
     this.changes();
     const refusal = refusalOf(this.lines());
-    const problems = (this.problems().get(this.lines()) ?? []).map(noteAtField);
+    const problems = (this.problems().get(this.lines()) ?? []).map((problem) =>
+      noteAtField(problem),
+    );
     return refusal === null ? problems : [{ message: refusal, level: 'blocking' }, ...problems];
   });
 

@@ -112,6 +112,13 @@ export function refusalOf(control: AbstractControl): string | null {
   return control.getError('refused');
 }
 
+/** Whether a field has a value that cannot be saved. The lines as a whole are no field. */
+export function hasRefusedField(control: AbstractControl): boolean {
+  return control instanceof FormGroup || control instanceof FormArray
+    ? Object.values<AbstractControl>(control.controls).some(hasRefusedField)
+    : control.invalid;
+}
+
 function refusal(message: string): { refused: string } {
   return { refused: message };
 }

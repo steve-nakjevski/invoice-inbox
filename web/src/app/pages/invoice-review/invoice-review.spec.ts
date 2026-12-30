@@ -219,6 +219,10 @@ describe('InvoiceReview', () => {
   const fails = (message = 'That did not work. Please try again.') =>
     throwError(() => new StoreError('other', message));
 
+  /** The store does not take these values. */
+  const refuses = (fieldErrors: Record<string, string>) =>
+    throwError(() => new StoreError('invalid', 'No.', [], fieldErrors));
+
   it('fills the form from the invoice, one row per line', async () => {
     await open(
       anInvoice({ dueDate: '2027-01-21', lines: [paper, { ...pens, unitPrice: 12.3456 }] }),
@@ -408,11 +412,13 @@ describe('InvoiceReview', () => {
         of(anInvoice({ ...fields, version: version + 1 })),
       );
       const input = control('Total on the invoice');
+      input.focus();
       await type('Total on the invoice', '1250.5');
       await type('Tax', '250.4');
       await press('Save and check');
       expect(texts('h2, .row', totals())).toEqual([]);
       expect(control('Total')).toBe(input);
+      expect(document.activeElement).toBe(input);
     });
   });
 
@@ -448,9 +454,39 @@ describe('InvoiceReview', () => {
 
       expect(values(['Description'], lines()[0])).toEqual(['Pens']);
       const box = lineBox(lines()[0])!;
-      expect(texts('h3', box)).toEqual([line.title]);
+      expect(texts('h3', box)).toEqual(["Line 1 doesn't add up"]);
+      expect(description(control('Amount', lines()[0]))).toContain("Line 1 doesn't add up");
       expect(texts('.row', box)).toEqual([]);
       expect(text(box)).toContain('Save and check to work it out again.');
+    });
+
+    it('is called what its line is called, and so are the notes of the line', async () => {
+      const noText: Problem = {
+        ...noDate,
+        field: 'lines[1].description',
+        title: 'Line 2: description is missing',
+      };
+      await open(
+        anInvoice({ lines: [paper, pens, paper], canApprove: false, problems: [noText, line] }),
+      );
+      expect(notes('Description', lines()[1])).toEqual([noText.title]);
+
+      await press('Remove line 3');
+      expect(notes('Description', lines()[1])).toEqual([noText.title]);
+      expect(texts('h3', lineBox(lines()[1])!)).toEqual([line.title]);
+
+      await press('Remove line 1');
+      expect(lines()[0].getAttribute('aria-label')).toBe('Line 1');
+      expect(notes('Description', lines()[0])).toEqual(['Line 1: description is missing']);
+      expect(texts('h3', lineBox(lines()[0])!)).toEqual(["Line 1 doesn't add up"]);
+    });
+
+    it('is not repeated above the form under its old number', async () => {
+      await open(anInvoice({ lines: [paper, pens], problems: [line] }));
+      store.save.mockReturnValueOnce(refuses({ somethingElse: 'This is not on the form.' }));
+      await press('Remove line 1');
+      await press('Save and check');
+      expect(general()).toEqual(['This is not on the form.']);
     });
 
     it('goes away together with its line', async () => {
@@ -613,6 +649,7 @@ describe('InvoiceReview', () => {
       'Adds up to 1,250.50',
       'Difference 100.00',
     ]);
+    expect(status()).toBe("Total doesn't add up.");
     expect(reason('Approve')).toBe('Fix the total first');
     expect(isDisabled('Approve')).toBe(true);
     await message('Fix the highlighted problems first.');
@@ -939,6 +976,63 @@ describe('InvoiceReview', () => {
     // Once corrected, they can be sent again.
     await type('Currency', 'USD');
     expect(notes('Currency')).toEqual([]);
+  });
+
+  it.each<[string, Record<string, string>, string, () => Element | null]>([
+    [
+      'no field of the form',
+      { somethingElse: 'This is not on the form.', 'lines[0]': 'This line cannot be saved.' },
+      'This is not on the form. This line cannot be saved.',
+      () => page().querySelector('.general'),
+    ],
+    [
+      'the lines as a whole',
+      { lines: 'Too many lines.' },
+      'Too many lines.',
+      () => page().querySelector('app-review-lines app-problem-note'),
+    ],
+  ])('says out loud what the store refuses about %s, and shows it', async (...given) => {
+    const [, fieldErrors, spoken, place] = given;
+    await open(anInvoice());
+    store.save.mockReturnValueOnce(refuses(fieldErrors));
+    await type('Total', '7');
+    await press('Save and check');
+
+    expect(status()).toBe(spoken);
+    expect(place()).not.toBeNull();
+    expect(scrollIntoView.mock.contexts).toEqual([place()]);
+    // No field is marked, so the message must not speak of one.
+    await message('Some values cannot be saved. The reason is shown in red.');
+
+    await press('Save and check');
+    expect(status()).toBe('No problems found.');
+  });
+
+  it('goes to the marked field when there is one, and still says the rest out loud', async () => {
+    await open(anInvoice());
+    store.save.mockReturnValueOnce(
+      refuses({ currency: 'Use a real currency code.', somethingElse: 'This is not on the form.' }),
+    );
+    await type('Total', '7');
+    await press('Save and check');
+
+    expect(status()).toBe('This is not on the form.');
+    expect(document.activeElement).toBe(control('Currency'));
+    expect(scrollIntoView).not.toHaveBeenCalled();
+    await message('Some values cannot be saved. Correct the marked fields.');
+  });
+
+  it('says that there are too many lines before anything is sent', async () => {
+    await open(anInvoice({ lines: Array(200).fill(paper) }));
+    await press('Add line');
+    await press('Save and check');
+
+    expect(store.save).not.toHaveBeenCalled();
+    expect(status()).toBe('An invoice can have at most 200 lines.');
+    expect(scrollIntoView.mock.contexts).toEqual([
+      page().querySelector('app-review-lines app-problem-note'),
+    ]);
+    await message('Some values cannot be saved. The reason is shown in red.');
   });
 
   it('shows nothing the store refused before on another invoice', async () => {
