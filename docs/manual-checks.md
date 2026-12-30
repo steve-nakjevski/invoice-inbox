@@ -42,7 +42,7 @@ The next checks are about reading. They need an `ANTHROPIC_API_KEY` in `.env`, a
 The next two checks need a mailbox made only for this: every new mail in it is marked as read. Fill in the four `IMAP_` values in `.env`, run `docker compose up -d`, and wait until `docker compose ps` says "healthy" for `n8n`.
 
 - [ ] **An invoice arrives by mail.** From any mail program send a mail with `tallow-street-0098.pdf` attached to the address of the mailbox in `IMAP_USER`. Within a few minutes one new invoice is under "Needs review", with "Email" as its source and "Tallow Street Kitchen" as its supplier.
-- [ ] **A mail with a text file and a PDF gives exactly one invoice.** Send one mail with two files attached: any `.txt` file and `kestrel-finch-220.pdf`. Exactly one new invoice appears, `kestrel-finch-220.pdf`.
+- [ ] **A mail with a text file and a PDF gives exactly one invoice.** Send one mail with two files attached: any `.txt` file and `kestrel-finch-220.pdf`. Within a few minutes exactly one new invoice is under "Needs review", with "Email" as its source and "Kestrel & Finch Design Studio" as its supplier.
 
 The last check needs a second computer on your network that already runs n8n.
 
