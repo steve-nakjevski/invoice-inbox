@@ -522,7 +522,7 @@ export class InvoiceList {
     );
   }
 
-  /** When what has the focus goes away: on to the same invoice, to the row in its place, or to the open tab. */
+  /** When what has the focus goes away or moves: on to the same invoice, to the row in its place, or to the open tab. */
   private keepFocus(): void {
     const focused = document.activeElement;
     if (!focused || !this.element.contains(focused)) {
@@ -531,7 +531,8 @@ export class InvoiceList {
     const rows = () => [...this.element.querySelectorAll<HTMLElement>('app-invoice-row a')];
     const index = rows().findIndex((row) => row === focused);
     const move = () => {
-      if (!focused.isConnected) {
+      // A row that only moves loses the focus too. Whoever has gone on to something else stays there.
+      if (document.activeElement === document.body) {
         const next =
           rows().find((row) => row.id === focused.id) ??
           rows()[index] ??

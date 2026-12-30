@@ -580,6 +580,31 @@ describe('InvoiceList', () => {
       expect(document.activeElement).toBe(row('reading'));
     });
 
+    it('goes with its invoice when that moves up in its group', async () => {
+      const others = ['a', 'b'].map((id) => aProcessingInvoice({ id }));
+      await open('/invoices', ...others, reading);
+      row('reading').focus();
+      store.invoices = [{ ...reading, status: 'failed' }, ...others];
+      await reload();
+      expect(rows()[0]).toBe(row('reading'));
+      expect(document.activeElement).toBe(row('reading'));
+    });
+
+    it('stays where somebody has moved it while the list was loading', async () => {
+      const others = ['a', 'b'].map((id) => aProcessingInvoice({ id }));
+      await open('/invoices', ...others, reading);
+      row('reading').focus();
+      const answer = new Subject<Answer>();
+      store.list.mockReturnValueOnce(answer);
+      await reload();
+      tabs()[1].focus();
+      store.invoices = [{ ...reading, status: 'failed' }, ...others];
+      store.list('open').subscribe(answer);
+      await settled();
+      expect(rows()[0]).toBe(row('reading'));
+      expect(document.activeElement).toBe(tabs()[1]);
+    });
+
     it('moves on to the row in its place when the invoice is gone', async () => {
       await open('/invoices', ...['a', 'b', 'c'].map((id) => anInvoice({ id })), reading);
       row('b').focus();
