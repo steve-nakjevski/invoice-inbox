@@ -13,7 +13,7 @@ The demo runs only in your browser, with made-up invoices. Nothing is sent anywh
 - Invoices come in by email or by upload. AI (the Claude API) reads the supplier, the dates, the amounts and the lines.
 - You see the PDF next to the values, correct what is wrong, and approve or reject.
 - A bad invoice is stopped: while a value such as the invoice number is missing, or subtotal plus tax is not the total, it cannot be approved.
-- You are warned about a new supplier, line prices that already include tax, and a line where quantity × unit price is not the amount. A second invoice with the same number as an approved one needs a second confirmation.
+- You are warned about a new supplier, line prices that already include tax, and a line where quantity × unit price is not the amount. A second invoice from the same supplier with the same number as an approved one needs a second confirmation.
 - An invoice that could not be read is not lost: the PDF stays, and you can try again or type the values in. Approved invoices go into a CSV file for your spreadsheet.
 
 ## How it works

@@ -4,6 +4,11 @@ Run these once, at the end, from top to bottom: later checks use the invoices of
 
 Port 8080 already in use? Set `WEB_PORT` in `.env` to another number and use that port in the addresses below. Run all commands in the repository folder, the one that holds `docker-compose.yml`.
 
+## Before you start
+
+- **An empty list.** The checks expect a list without invoices. If you have used the app before, you can start empty with `docker compose down -v`. **This cannot be undone:** it deletes all stored invoices with their PDFs, and everything in the n8n that comes with the app, such as its owner account and your own changes there. If you want to keep them, skip it: the numbers in the list are then higher, and invoices can be there twice.
+- **The key for the Claude API.** Put `ANTHROPIC_API_KEY` into `.env` before you begin. "All seven samples are read" and the sections "Email" and "n8n" can only be done with it. If you add the key later, run `docker compose up -d`, wait until `docker compose ps` says "healthy" for `n8n`, and do those checks then.
+
 ## Start and sign in
 
 - [ ] **Start the app.** Run `docker compose up -d --build`, then open `http://localhost:8080`. The sign-in page appears.
@@ -17,6 +22,8 @@ Port 8080 already in use? Set `WEB_PORT` in `.env` to another number and use tha
 These checks use the sample invoices in `web/public/demo/invoices`. With an `ANTHROPIC_API_KEY` in `.env`, an uploaded invoice is under "Processing" for a few seconds and then under "Needs review", with its values filled in. Each invoice that is read costs a little. Without a key it ends under "Failed" after a few seconds, with "The AI service could not be reached or returned an error."
 
 Most checks work both ways. For an invoice under "Failed", choose "Type it in" and copy the values from the PDF next to the fields. The form starts without lines: choose "Add line" for each line on the PDF and copy it too. Without its lines an invoice cannot be approved.
+
+An invoice that was read is listed under its supplier, for example "Bramblewood Office Supplies Ltd". The file name is at the top of its page. An invoice that could not be read is listed under its file name.
 
 - [ ] **Upload by click.** On the invoice list click "choose a file" and pick `bramblewood-1041.pdf`. A message says that the invoice was received, and the invoice shows up in the list, under "Needs review" or "Failed".
 - [ ] **Upload by drag.** Drag `bramblewood-1041-copy.pdf` from a folder onto the box "Drop a PDF here or choose a file". The same happens.

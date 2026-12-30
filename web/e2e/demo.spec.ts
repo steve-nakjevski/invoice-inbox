@@ -10,7 +10,11 @@ test('the demo stops a wrong total until it is corrected', async ({ page }) => {
   // The sixth invoice is still being read when the list opens.
   await expectCounts(page, { needsReview: 3, approved: 2 });
 
+  const pdf = page.waitForResponse((response) => response.url().endsWith('kestrel-finch-220.pdf'));
   await page.getByRole('link', { name: supplier }).click();
+  const answer = await pdf;
+  expect(answer.status()).toBe(200);
+  expect(answer.headers()['content-type']).toBe('application/pdf');
   await expect(page.getByRole('heading', { name: supplier })).toBeVisible();
   await expect(page.getByText(wrongTotal).first()).toBeVisible();
   await expect(approve(page)).toBeDisabled();

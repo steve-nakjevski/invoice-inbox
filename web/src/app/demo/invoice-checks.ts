@@ -1,4 +1,6 @@
-// Used only by the public demo, which has no server. The API is the source of truth; both run the same cases from testing/check-cases.json.
+// Used only by the public demo, which has no server. The API is the source of truth.
+// Both run the same cases from testing/check-cases.json, but these cover checkInvoice only.
+// The field limits and the cleaning are a copy of the API's rules: change them together.
 import { InvoiceFields, Problem } from '../core/models';
 
 export function checkInvoice(

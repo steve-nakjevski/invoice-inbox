@@ -170,6 +170,11 @@ describe('DemoInvoiceStore', () => {
     expect((await get('marlowe-freight-5512')).status).toBe('needsReview');
   });
 
+  it('has no timer left once the reading has ended', () => {
+    vi.advanceTimersByTime(2_000);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it('accepts the invoice whose line prices include tax, with the tax note and no blocking problem', async () => {
     vi.advanceTimersByTime(2_000);
 

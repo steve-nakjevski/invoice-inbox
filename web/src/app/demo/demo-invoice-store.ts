@@ -231,11 +231,12 @@ export class DemoInvoiceStore extends InvoiceStore implements OnDestroy {
 
   private finishReading(id: string): void {
     const invoices = this.read();
-    this.timers.delete(id);
     // Another tab may have been faster.
     if (invoices.some((invoice) => invoice.id === id && invoice.status === 'processing')) {
       this.change(id, () => ({ ...reading(id), status: 'needsReview' }));
     }
+    // Not before: while the invoice is still being read, every look at it would start a new timer.
+    this.timers.delete(id);
   }
 }
 
