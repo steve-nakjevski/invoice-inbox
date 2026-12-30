@@ -1,0 +1,33 @@
+{
+  "model": "claude-sonnet-5-6",
+  "id": "msg_example_real_clean",
+  "type": "message",
+  "role": "assistant",
+  "content": [
+    {
+      "type": "text",
+      "text": "{\"supplierName\":\"Bramblewood Office Supplies Ltd\",\"invoiceNumber\":\"BW-1041\",\"invoiceDate\":\"2026-11-12\",\"dueDate\":\"2026-12-12\",\"currency\":\"GBP\",\"lineItems\":[{\"description\":\"A4 copier paper, box of 5 reams\",\"quantity\":8,\"unitPrice\":22.5,\"amount\":180},{\"description\":\"Black toner cartridge, high yield\",\"quantity\":2,\"unitPrice\":64,\"amount\":128},{\"description\":\"Lever arch files, pack of 10\",\"quantity\":3,\"unitPrice\":18.4,\"amount\":55.2}],\"subtotal\":363.2,\"tax\":72.64,\"total\":435.84}"
+    }
+  ],
+  "container": null,
+  "stop_reason": "end_turn",
+  "stop_sequence": null,
+  "stop_details": null,
+  "usage": {
+    "input_tokens": 2896,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "cache_creation": {
+      "ephemeral_5m_input_tokens": 0,
+      "ephemeral_1h_input_tokens": 0
+    },
+    "output_tokens": 236,
+    "output_tokens_details": {
+      "thinking_tokens": 0
+    },
+    "service_tier": "standard",
+    "inference_geo": "global",
+    "speed": "standard"
+  },
+  "diagnostics": null
+}

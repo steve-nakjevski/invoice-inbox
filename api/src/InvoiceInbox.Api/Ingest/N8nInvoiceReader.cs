@@ -1,4 +1,5 @@
 using System.Net.Http.Headers;
+using System.Text;
 using InvoiceInbox.Api.Settings;
 using Microsoft.Extensions.Options;
 
@@ -41,9 +42,9 @@ public sealed class N8nInvoiceReader : IInvoiceReader
             using var form = new MultipartFormDataContent
             {
                 { file, "file", FileName },
-                { new StringContent(invoiceId.ToString()), "invoiceId" },
-                { new StringContent(_model), "model" },
-                { new StringContent(new Uri(_ingest.AppUrlForReader).GetLeftPart(UriPartial.Authority)), "apiBaseUrl" },
+                { TextField(invoiceId.ToString()), "invoiceId" },
+                { TextField(_model), "model" },
+                { TextField(new Uri(_ingest.AppUrlForReader).GetLeftPart(UriPartial.Authority)), "apiBaseUrl" },
             };
             using var request = new HttpRequestMessage(HttpMethod.Post, _ingest.WebhookUrl) { Content = form };
             request.Headers.Add("X-Api-Key", _ingest.SharedKey);
@@ -65,6 +66,9 @@ public sealed class N8nInvoiceReader : IInvoiceReader
 
         return false;
     }
+
+    // Without a content type, which StringContent would add: n8n takes every part that has one for a file.
+    private static ByteArrayContent TextField(string value) => new(Encoding.UTF8.GetBytes(value));
 
     private void LogNotHandedOver(Guid invoiceId, string reason) =>
         _logger.LogWarning("Invoice {InvoiceId} could not be handed to the reader: {Reason}.", invoiceId, reason);

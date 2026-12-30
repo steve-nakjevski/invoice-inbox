@@ -153,6 +153,26 @@ describe('HttpInvoiceStore', () => {
       expect(expire).toHaveBeenCalledTimes(status === 401 ? 1 : 0);
       expect(navigate.mock.calls).toEqual(status === 401 ? [['/sign-in']] : []);
     });
+
+    it('gives up when the server does not say within 15 seconds who is asking', async () => {
+      vi.useFakeTimers();
+      try {
+        const failed = vi.fn();
+        store.exportCsv().subscribe({ error: failed });
+        const check = server.expectOne('/api/auth/me');
+
+        await vi.advanceTimersByTimeAsync(14_999);
+        expect(failed).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(1);
+        expect(failed).toHaveBeenCalledExactlyOnceWith(
+          new StoreError('other', 'That did not work. Please try again.'),
+        );
+        expect(check.cancelled).toBe(true);
+        expect(clicked).toEqual([]);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
   });
 
   it('can upload files, and leaves sample invoices and reset to the demo', () => {

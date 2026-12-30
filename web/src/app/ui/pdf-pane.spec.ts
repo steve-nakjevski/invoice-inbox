@@ -20,7 +20,7 @@ describe('PdfPane', () => {
     await fixture.whenStable();
     const pane: HTMLElement = fixture.nativeElement;
 
-    expect(observe).toHaveBeenCalledExactlyOnceWith('(min-width: 900px)');
+    expect(observe).toHaveBeenCalledExactlyOnceWith('(min-width: 1200px)');
     expect(pane.querySelector('iframe')).toBeNull();
     expect(pane.querySelector('a')!.textContent.trim()).toBe('Open PDF in new tab');
 

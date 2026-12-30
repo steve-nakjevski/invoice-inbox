@@ -619,11 +619,20 @@ describe('InvoiceList', () => {
     const answer = new Subject<void>();
     store.exportCsv.mockReturnValueOnce(answer);
     await press(button('Export approved (CSV)'));
-    await press(button('Export approved (CSV)'));
+    expect(button('Export approved (CSV)')).toBeUndefined();
+    expect(button('Preparing…').getAttribute('aria-disabled')).toBe('true');
+    // Not really disabled, or it would lose the keyboard focus.
+    expect(button('Preparing…').disabled).toBe(false);
+    const status = page().querySelector('mat-tab-nav-panel [role=status]')!;
+    expect(text(status)).toBe('Preparing…');
+    await press(button('Preparing…'));
     expect(store.exportCsv).toHaveBeenCalledOnce();
 
     answer.error(didNotWork);
     await message('That did not work. Please try again.');
+    await settled();
+    expect(button('Export approved (CSV)').getAttribute('aria-disabled')).not.toBe('true');
+    expect(text(status)).toBe('');
     await press(button('Export approved (CSV)'));
     expect(store.exportCsv).toHaveBeenCalledTimes(2);
   });

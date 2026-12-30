@@ -406,8 +406,8 @@ const notTheLatest = 'The latest version of this invoice could not be loaded.';
       color: var(--mat-sys-error);
     }
 
-    /* Both panes as high as the window allows; the values scroll next to the PDF. */
-    @media (min-width: 900px) {
+    /* Both panes as high as the window allows; the values scroll next to the PDF. Same width as in PdfPane. */
+    @media (min-width: 1200px) {
       :host {
         height: 100%;
         min-height: 400px;
@@ -415,7 +415,8 @@ const notTheLatest = 'The latest version of this invoice could not be loaded.';
 
       .panes {
         flex: 1;
-        grid-template: minmax(0, 1fr) / minmax(0, 9fr) minmax(0, 11fr);
+        /* In less than about 650px the toolbar of Chrome's PDF viewer is cut off and the viewer scrolls sideways. */
+        grid-template: minmax(0, 1fr) / minmax(680px, 1fr) minmax(0, 1fr);
         min-height: 0;
       }
 

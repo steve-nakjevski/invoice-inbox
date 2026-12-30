@@ -20,7 +20,8 @@ services:
   api:
     build: ./api
     environment:
-      # nginx is the only way in, so the address and scheme it forwards can be trusted.
+      # Only nginx and the bundled n8n reach the API. nginx sets the address and scheme it forwards,
+      # n8n forwards none, so they can be trusted.
       ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
       ConnectionStrings__Default: Host=db;Database=invoice_inbox;Username=invoice_inbox
       # Read by the database driver. Kept out of the line above, where a ";" in a password would break it.
@@ -36,6 +37,9 @@ services:
       - invoice-files:/data/files
       # The keys that protect the sign-in cookie. Without them a new container signs everyone out.
       - api-keys:/home/app/.aspnet/DataProtection-Keys
+    networks:
+      - default
+      - reader
     depends_on:
       db:
         condition: service_healthy
@@ -47,7 +51,50 @@ services:
     depends_on:
       - api
 
+  # Reads the invoices. The app also runs without it: docker compose up -d db api web
+  n8n:
+    image: n8nio/n8n:3.7.6
+    entrypoint: ["tini", "--", "/bin/sh", "/seed/seed.sh"]
+    environment:
+      READER_SHARED_KEY: ${READER_SHARED_KEY:?Set READER_SHARED_KEY in .env}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      IMAP_HOST: ${IMAP_HOST:-}
+      IMAP_PORT: ${IMAP_PORT:-}
+      IMAP_USER: ${IMAP_USER:-}
+      IMAP_PASSWORD: ${IMAP_PASSWORD:-}
+      # Workflows cannot read the settings above. They use the credentials made from them.
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "true"
+      # No usage statistics and no calls home for versions, templates and announcements.
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_VERSION_NOTIFICATIONS_ENABLED: "false"
+      N8N_TEMPLATES_ENABLED: "false"
+      N8N_DYNAMIC_BANNERS_ENABLED: "false"
+      # Keeps about three days (72 hours) and about 100 of the stored runs, which hold mails and PDFs.
+      EXECUTIONS_DATA_MAX_AGE: "72"
+      EXECUTIONS_DATA_PRUNE_MAX_COUNT: "100"
+    ports:
+      - "127.0.0.1:5678:5678"
+    volumes:
+      - n8n-data:/home/node/.n8n
+      - ./n8n/seed.sh:/seed/seed.sh:ro
+      - ./n8n/workflows:/seed/workflows:ro
+    # Shared with the API only, so n8n has no direct way to the database or nginx.
+    networks:
+      - reader
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:5678/healthz/readiness"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      # The first start imports the credentials and workflows before n8n answers. Under a minute on
+      # an idle computer, several on a busy one.
+      start_period: 10m
+
+networks:
+  reader:
+
 volumes:
   db-data:
   invoice-files:
   api-keys:
+  n8n-data:
