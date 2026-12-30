@@ -1,7 +1,7 @@
 import { Component, input } from '@angular/core';
 import { InvoiceStatus } from '../core/models';
 
-export const statusNames: Record<InvoiceStatus, string> = {
+const statusNames: Record<InvoiceStatus, string> = {
   needsReview: 'Needs review',
   processing: 'Processing',
   failed: 'Failed',

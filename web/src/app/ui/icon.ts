@@ -4,7 +4,6 @@ export type IconName =
   | 'blocking'
   | 'warning'
   | 'ok'
-  | 'info'
   | 'upload'
   | 'back'
   | 'next'
@@ -19,7 +18,6 @@ const paths: Record<IconName, string> = {
   blocking: `${circle}M12 7.5v5.5m0 3.2v.1`,
   warning: 'M12 4 21 19.5H3zM12 10v4.5m0 2.4v.1',
   ok: 'm5 12.5 4.5 4.5L19 7.5',
-  info: `${circle}M12 11v5.5m0-9v.1`,
   upload: 'M12 16V5m0 0L7.5 9.5M12 5l4.5 4.5M5 15v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3',
   back: 'M19 12H5m6-6-6 6 6 6',
   next: 'M5 12h14m-6-6 6 6-6 6',

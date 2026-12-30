@@ -175,37 +175,3 @@ body {
     font-size: 14.5px;
   }
 }
-
-/* START: only for the list and the review page as they are today. Goes away together with them. */
-html {
-  --yellow-paper: var(--label);
-  --blue-paper: var(--label);
-  --pink-paper: var(--label);
-  --green-paper: var(--label);
-  --grey-paper: var(--label);
-}
-
-[data-copy='needsReview'] {
-  --copy: var(--yellow-paper);
-}
-
-[data-copy='processing'] {
-  --copy: var(--blue-paper);
-}
-
-[data-copy='failed'] {
-  --copy: var(--pink-paper);
-}
-
-[data-copy='approved'] {
-  --copy: var(--green-paper);
-}
-
-[data-copy='rejected'] {
-  --copy: var(--grey-paper);
-}
-
-app-invoice-review[data-copy] {
-  --copy: var(--page);
-}
-/* END */

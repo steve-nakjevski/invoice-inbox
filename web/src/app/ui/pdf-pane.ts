@@ -43,8 +43,8 @@ export class PdfPane {
   /** From here on there is room for the PDF next to the values. The styles of the review page say the same. */
   protected readonly wide = toSignal(inject(BreakpointObserver).observe('(min-width: 1200px)'));
   /**
-   * Without the bar of the viewer. Safe to trust: the address comes from the store, never from an invoice. Made once per invoice, because
-   * a new one would load the PDF again.
+   * Without the bar of the viewer. Safe to trust: the address comes from the store, never from an invoice.
+   * Made once per invoice, because a new one would load the PDF again.
    */
   protected readonly framed = computed(() =>
     this.sanitizer.bypassSecurityTrustResourceUrl(
