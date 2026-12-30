@@ -73,7 +73,8 @@ export class PdfPane {
 
   readonly invoiceId = input.required<string>();
 
-  protected readonly wide = toSignal(inject(BreakpointObserver).observe('(min-width: 900px)'));
+  /** From here on there is room for the PDF next to the values. The styles of the review page say the same. */
+  protected readonly wide = toSignal(inject(BreakpointObserver).observe('(min-width: 1200px)'));
   protected readonly address = computed(() => this.store.fileUrl(this.invoiceId()));
   /**
    * Safe to trust: the address comes from the store, never from an invoice. Made once per invoice, because

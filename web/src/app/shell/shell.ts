@@ -91,7 +91,7 @@ import { Session } from '../core/session';
     }
 
     /* The page gets the height that is left, so that its parts can scroll on their own. */
-    @media (min-width: 900px) {
+    @media (min-width: 1200px) {
       :host(.wide) {
         display: flex;
         flex-direction: column;
