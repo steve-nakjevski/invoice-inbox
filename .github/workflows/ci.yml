@@ -34,6 +34,9 @@ jobs:
       - run: npm ci
       - run: npx ng test --watch=false
       - run: npx ng build
+      # Walks through the public demo in a browser.
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e
 
   hygiene:
     runs-on: ubuntu-24.04
