@@ -303,14 +303,13 @@ export class Shell {
   }
 
   protected async resetDemo(): Promise<void> {
-    if (!(await firstValueFrom(this.unsaved.mayLeave()))) {
+    // Asks about unsaved changes on the way. Whoever stays, or cannot get to the list, keeps everything.
+    await this.router.navigateByUrl('/invoices');
+    if (this.router.url !== '/invoices') {
       return;
     }
-    // Agreed: the page is not to ask again on the way out.
-    this.unsaved.forget();
     this.store.reset();
-    await this.router.navigateByUrl('/invoices');
-    // The list may have been open already.
+    // The list is open already.
     this.changed$.next();
     this.snackBar.open('The demo starts again with the six sample invoices.', undefined, {
       duration: 5000,

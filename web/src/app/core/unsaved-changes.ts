@@ -1,4 +1,4 @@
-import { inject, Injectable } from '@angular/core';
+import { effect, inject, Injectable, untracked } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import { finalize, Observable, of, shareReplay } from 'rxjs';
 import { ask } from '../ui/confirm-dialog';
@@ -14,12 +14,21 @@ export class UnsavedChanges {
   /** The question on the screen. Whoever asks meanwhile gets the same answer. */
   private question: Observable<boolean> | null = null;
 
+  constructor() {
+    // No question stays open over the sign-in page. Closed like this, it counts as no.
+    effect(() => {
+      if (this.session.email() === null) {
+        untracked(() => this.dialog.closeAll());
+      }
+    });
+  }
+
   /** The open page says whether it has something unsaved. */
   watch(changed: () => boolean): void {
     this.changed = changed;
   }
 
-  /** The page is gone, or its changes may be lost. */
+  /** The page is gone. */
   forget(): void {
     this.changed = () => false;
   }

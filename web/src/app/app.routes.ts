@@ -1,7 +1,10 @@
-import { Routes } from '@angular/router';
+import { Routes, withRouterConfig } from '@angular/router';
 import { authGuard, signedOutGuard } from './core/auth.guard';
 // Only the type: the page itself is loaded when needed.
 import type { InvoiceReview } from './pages/invoice-review/invoice-review';
+
+/** "Stay" after the browser's Back puts the history back as it was, and does not cut it off. */
+export const routerOptions = withRouterConfig({ canceledNavigationResolution: 'computed' });
 
 export const routes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'invoices' },

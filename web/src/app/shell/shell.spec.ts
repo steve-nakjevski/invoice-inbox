@@ -1,9 +1,9 @@
 import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { provideRouter, Router } from '@angular/router';
+import { NavigationEnd, provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { Subject, throwError } from 'rxjs';
+import { filter, Subject, throwError } from 'rxjs';
 import { FakeInvoiceStore } from '../../testing/fake-invoice-store';
 import { InvoiceStore } from '../core/invoice-store';
 import { InvoiceUpload } from '../core/invoice-upload';
@@ -255,10 +255,11 @@ describe('Shell', () => {
     const fixture = await openHeader(true);
     const steps: string[] = [];
     store.reset.mockImplementation(() => void steps.push('reset'));
-    vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockImplementation(async (url) => {
-      steps.push(`open ${url}`);
-      return true;
-    });
+    const router = TestBed.inject(Router);
+    router.resetConfig([{ path: 'invoices', component: Page }]);
+    router.events
+      .pipe(filter((event) => event instanceof NavigationEnd))
+      .subscribe(({ url }) => steps.push(`open ${url}`));
     TestBed.inject(INVOICES_CHANGED).subscribe(() => steps.push('load again'));
     button(fixture, 'Reset demo').click();
 
@@ -267,7 +268,12 @@ describe('Shell', () => {
         'The demo starts again with the six sample invoices.',
       ),
     );
-    expect(steps).toEqual(['reset', 'open /invoices', 'load again']);
+    expect(steps).toEqual(['open /invoices', 'reset', 'load again']);
+
+    // Also from the list itself.
+    button(fixture, 'Reset demo').click();
+    await vi.waitFor(() => expect(steps).toHaveLength(5));
+    expect(steps.slice(3)).toEqual(['reset', 'load again']);
   });
 
   describe('while something is dragged', () => {

@@ -51,7 +51,7 @@ describe('ReviewQueue', () => {
 
     queue.start(null);
     expect(ids()).toEqual([]);
-    expect(queue.waiting()).toBe(0);
+    expect(queue.waiting()).toBeNull();
   });
 
   it('keeps the order after a correction, with the new facts', async () => {
@@ -76,6 +76,18 @@ describe('ReviewQueue', () => {
     await refresh('two');
     expect(ids()).toEqual(['one', 'two', 'three']);
     expect(store.list).toHaveBeenCalledExactlyOnceWith('open');
+  });
+
+  it('does not know how many wait before the store has answered', async () => {
+    expect(queue.waiting()).toBeNull();
+    store.list.mockReturnValueOnce(throwError(() => new StoreError('other', 'No answer.')));
+    await refresh('one');
+    decide('one');
+    expect(queue.waiting()).toBeNull();
+
+    await refresh('one');
+    expect(queue.waiting()).toBe(2);
+    expect(queue.nextAfter('one')?.id).toBe('two');
   });
 
   it.each([

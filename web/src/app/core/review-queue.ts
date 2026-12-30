@@ -11,21 +11,21 @@ export class ReviewQueue {
   private readonly store = inject(InvoiceStore);
 
   private readonly known = signal<readonly InvoiceSummary[]>([]);
-  private readonly count = signal(0);
+  private readonly count = signal<number | null>(null);
   /** Counts what has changed the list. An answer that was asked for before is out of date. */
   private changes = 0;
 
   /** Waiting invoices in the order they had when the review began. A decided one stays until the next refresh. */
   readonly items = this.known.asReadonly();
-  /** All waiting invoices, also those that the store did not list. */
+  /** All waiting invoices, also those that the store did not list. Null while nobody knows. */
   readonly waiting = this.count.asReadonly();
   private readonly waitingItems = computed(() => this.known().filter(waits));
 
-  /** The order of the list counts from now on. Null when the open list has nothing to review. */
+  /** The order of the list counts from now on. Null when it does not show the waiting ones. */
   start(list: InvoiceList | null): void {
     this.changes++;
     this.known.set(list?.items.filter(waits) ?? []);
-    this.count.set(list?.counts.needsReview ?? 0);
+    this.count.set(list?.counts.needsReview ?? null);
   }
 
   /**
@@ -51,7 +51,7 @@ export class ReviewQueue {
     this.changes++;
     if (this.position(invoice.id) !== null) {
       this.known.update((items) => items.map((item) => (item.id === invoice.id ? invoice : item)));
-      this.count.update((count) => count - 1);
+      this.count.update((count) => count && count - 1);
     }
   }
 

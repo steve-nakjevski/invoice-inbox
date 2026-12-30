@@ -48,6 +48,13 @@ export function findings(problems: readonly Problem[]): string {
   return `${worst.title}.` + (more > 0 ? ` ${more} more problem${more > 1 ? 's' : ''}.` : '');
 }
 
+/** A key that is held down presses a button again and again. By then it may be the button of the next invoice. */
+export function ignoreHeldEnter(event: KeyboardEvent): void {
+  if (event.repeat && event.key === 'Enter') {
+    event.preventDefault();
+  }
+}
+
 /** The step as a text button. It leads to its field. */
 @Component({
   selector: 'app-next-step',

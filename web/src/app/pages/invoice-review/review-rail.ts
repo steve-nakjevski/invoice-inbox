@@ -181,15 +181,17 @@ export class ReviewRail {
   protected readonly items = computed(() =>
     this.queue.items().map((item) => ({ ...item, problem: worstProblem(item.problems) })),
   );
-  private readonly currentIndex = computed(() =>
-    this.queue.items().findIndex(({ id }) => id === this.currentId()),
-  );
+  /** The row to keep in sight: the open invoice, and after a decision the one that comes next. */
+  private readonly rowInSight = computed(() => {
+    const wanted = this.nextId() ?? this.currentId();
+    return this.queue.items().findIndex(({ id }) => id === wanted);
+  });
 
   constructor() {
-    // Keeps the open invoice in sight, also far down in a long list. Only the list itself scrolls.
+    // Also far down in a long list. Only the list itself scrolls.
     afterRenderEffect({
       read: () => {
-        const link = this.links()[this.currentIndex()]?.nativeElement;
+        const link = this.links()[this.rowInSight()]?.nativeElement;
         if (!link) {
           return;
         }

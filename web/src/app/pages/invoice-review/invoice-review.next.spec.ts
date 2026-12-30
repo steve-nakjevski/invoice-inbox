@@ -13,7 +13,7 @@ import {
   aProcessingInvoice,
   FakeInvoiceStore,
 } from '../../../testing/fake-invoice-store';
-import { routes } from '../../app.routes';
+import { routerOptions, routes } from '../../app.routes';
 import { InvoiceStore } from '../../core/invoice-store';
 import { InvoiceDetail, InvoiceList, Problem, StoreError } from '../../core/models';
 import { Session } from '../../core/session';
@@ -70,7 +70,7 @@ describe('From one invoice to the next', () => {
     store = new FakeInvoiceStore([one, two, three]);
     TestBed.configureTestingModule({
       providers: [
-        provideRouter(routes),
+        provideRouter(routes, routerOptions),
         { provide: InvoiceStore, useValue: store },
         { provide: Session, useValue: session },
         { provide: BreakpointObserver, useValue: { observe: () => of({ matches: true }) } },
@@ -114,6 +114,18 @@ describe('From one invoice to the next', () => {
   async function press(name: string, within?: ParentNode, detail = 1): Promise<void> {
     click(name, within, detail);
     await settled();
+  }
+
+  /** What the browser does while Enter is held down: a click for every repeat, unless the page prevents it. */
+  async function keepHoldingEnter(): Promise<void> {
+    for (let i = 0; i < 3; i++) {
+      const focused = document.activeElement!;
+      const init = { key: 'Enter', bubbles: true, cancelable: true };
+      if (focused.dispatchEvent(new KeyboardEvent('keydown', { ...init, repeat: true }))) {
+        focused.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+      }
+      await settled();
+    }
   }
 
   async function answer(name: string): Promise<void> {
@@ -344,6 +356,79 @@ describe('From one invoice to the next', () => {
     expect(document.activeElement).toBe(button);
   });
 
+  describe('while it is not known how many wait', () => {
+    const button = () => done()!.querySelector('button')!;
+
+    async function approveByAddress(): Promise<void> {
+      harness = await RouterTestingHarness.create('/invoices/one');
+      await settled();
+      await press('Approve');
+      expect(text(done()!.querySelector('h2')!)).toBe('Invoice approved');
+      expect(text(done()!)).not.toContain('All done');
+      expect(place()).toBe('');
+      expect(text(button())).toBe('Back to the list');
+      expect(document.activeElement).toBe(button());
+    }
+
+    it('claims nothing when the list does not come', async () => {
+      store.list.mockReturnValue(throwError(() => new StoreError('other', 'No answer.')));
+      await approveByAddress();
+      await press('Back to the list');
+      expect(address()).toBe('/invoices');
+    });
+
+    it.each(['the button', 'something else'])(
+      'offers the next one as soon as the list is here, and leaves the focus on %s',
+      async (focused) => {
+        const late = new Subject<InvoiceList>();
+        store.list.mockReturnValue(late);
+        await approveByAddress();
+        const before = focused === 'the button' ? button() : pressable('All invoices');
+        before.focus();
+
+        new FakeInvoiceStore([two, three]).list('open').subscribe((list) => late.next(list));
+        await settled();
+        expect(text(button())).toBe('Next: Birch Print 4,872.50 GBP');
+        expect(place()).toBe('2 still waiting');
+        expect(before.isConnected).toBe(true);
+        expect(document.activeElement).toBe(before);
+      },
+    );
+  });
+
+  it('does not touch the first field on the way to "Next": the page would jump there', async () => {
+    await open('one');
+    pressable('Approve').focus();
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+    try {
+      await press('Approve');
+      expect(focus.mock.contexts).toEqual([pressable('Next: Birch Print 4,872.50 GBP')]);
+    } finally {
+      focus.mockRestore();
+    }
+  });
+
+  it('keeps the outlined next one in sight in a long side list', async () => {
+    await open('one');
+    // The list shows 100 pixels, and each row has 60.
+    const list = page().querySelector('app-review-rail')!;
+    const rects = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      const index = items().indexOf(this as HTMLAnchorElement);
+      return index < 0
+        ? new DOMRect(0, 0, 200, 100)
+        : new DOMRect(0, index * 60 - list.scrollTop, 200, 60);
+    });
+    try {
+      await press('Approve');
+      expect(items()[1].classList).toContain('next');
+      expect(items()[1].getBoundingClientRect().bottom).toBeLessThanOrEqual(100);
+    } finally {
+      rects.mockRestore();
+    }
+  });
+
   it('scrolls the fields to the top, and loads the PDF in a new frame', async () => {
     await open('one');
     const frame = page().querySelector('iframe');
@@ -366,6 +451,23 @@ describe('From one invoice to the next', () => {
     await press('Approve', page(), 2);
     expect(store.approve).toHaveBeenCalledOnce();
     await press('Approve', page(), 1);
+    expect(store.approve).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not go on, or approve the next one, while Enter is held down', async () => {
+    await open('one');
+    pressable('Approve').focus();
+    await press('Approve', page(), 0);
+    await keepHoldingEnter();
+    expect(address()).toBe('/invoices/one');
+
+    // Pressed once more: that is meant.
+    await press('Next: Birch Print 4,872.50 GBP', page(), 0);
+    expect(address()).toBe('/invoices/two');
+    pressable('Approve').focus();
+    await keepHoldingEnter();
+    expect(store.approve).toHaveBeenCalledOnce();
+    await press('Approve', page(), 0);
     expect(store.approve).toHaveBeenCalledTimes(2);
   });
 
@@ -428,6 +530,83 @@ describe('From one invoice to the next', () => {
       expect(place()).toBe('2 still waiting');
     });
 
+    it.each(['answer', 'refusal'])(
+      'says which invoice the %s is about, also after a way through the list',
+      async (kind) => {
+        await open('two');
+        const late = lateAnswer('approve');
+        await press('Approve');
+        await press('All invoices');
+        await go('/invoices/one');
+
+        if (kind === 'answer') {
+          store.invoices = [one, { ...two, status: 'approved', version: 2 }, three];
+          late.next({ ...two, status: 'approved', canApprove: false, version: 2 });
+        } else {
+          late.error(new StoreError('other', 'That did not work.'));
+        }
+        await settled();
+        const expected = kind === 'answer' ? 'Invoice approved.' : 'That did not work.';
+        await vi.waitFor(() => expect(snackBars().join()).toContain(`Birch Print: ${expected}`));
+        expect(text(page().querySelector('app-review-head app-status-chip')!)).toBe('Needs review');
+      },
+    );
+
+    /** Approves an invoice, and has it open again through the list before the answer is here. */
+    async function reopenWhileApproving() {
+      await open('one');
+      const late = lateAnswer('approve');
+      await press('Approve');
+      await press('All invoices');
+      await go('/invoices/one');
+      return () => {
+        const approved = { ...one, status: 'approved' as const, canApprove: false, version: 2 };
+        store.invoices = [approved, two, three];
+        late.next(approved);
+        return settled();
+      };
+    }
+
+    it('brings the newest version also when it was opened again from the list', async () => {
+      const approve = await reopenWhileApproving();
+      await approve();
+      expect(text(page().querySelector('app-review-head app-status-chip')!)).toBe('Approved');
+      expect(pressable('Approve')).toBeUndefined();
+      expect(place()).toBe('2 still waiting');
+    });
+
+    it('keeps what was typed after opening it again, and says that the invoice has changed', async () => {
+      const approve = await reopenWhileApproving();
+      await type('Typed Ltd');
+      await approve();
+      expect(supplier().value).toBe('Typed Ltd');
+      expect(supplier().readOnly).toBe(false);
+      expect(pressable('Approve').getAttribute('aria-disabled')).toBe('true');
+      await vi.waitFor(() =>
+        expect(snackBars().join()).toContain('The invoice was changed in the meantime.'),
+      );
+    });
+
+    it('does not call an invoice changed that already is the newest', async () => {
+      await open('one');
+      const late = lateAnswer('save');
+      await type('First');
+      await press('Save and check');
+      const saved = { ...one, supplierName: 'First', version: 2 };
+      store.invoices = [saved, two, three];
+      click('All invoices');
+      await answer('Leave');
+      await go('/invoices/one');
+      await type('Second');
+
+      const loads = store.get.mock.calls.length;
+      late.next(saved);
+      await settled();
+      expect(store.get).toHaveBeenCalledTimes(loads + 1);
+      expect(supplier().value).toBe('Second');
+      expect(snackBars().join()).not.toContain('changed');
+    });
+
     it('does not replace what is typed after coming back to the same invoice', async () => {
       await open('one');
       const late = lateAnswer('save');
@@ -483,6 +662,16 @@ describe('From one invoice to the next', () => {
       expect(address()).toBe('/invoices/one');
       expect(TestBed.inject(Location).path()).toBe('/invoices/one');
       expect(supplier().value).toBe('Typed Ltd');
+    });
+
+    it('still knows the way back after Back and "Stay"', async () => {
+      await open('one', '/invoices?status=approved');
+      await type('Typed Ltd');
+      TestBed.inject(Location).back();
+      await answer('Stay');
+      TestBed.inject(Location).back();
+      await answer('Leave');
+      expect(address()).toBe('/invoices?status=approved');
     });
 
     it('does not ask when the text is typed back', async () => {
@@ -547,6 +736,26 @@ describe('From one invoice to the next', () => {
       await vi.waitFor(() => expect(address()).toBe('/invoices'));
       expect(store.reset).toHaveBeenCalledOnce();
       expect(dialog()).toBeNull();
+    });
+
+    it('resets nothing and still asks when the list could not be opened', async () => {
+      session.isDemo = true;
+      await open('one');
+      await type('Typed Ltd');
+      const shell = TestBed.inject(Router).config.find(({ children }) => children)!;
+      const list = shell.children!.find(({ path }) => path === 'invoices')!;
+      list.canActivate = [() => false];
+      try {
+        click('Reset demo');
+        await answer('Leave');
+      } finally {
+        delete list.canActivate;
+      }
+      expect(address()).toBe('/invoices/one');
+      expect(store.reset).not.toHaveBeenCalled();
+      click('All invoices');
+      await answer('Stay');
+      expect(supplier().value).toBe('Typed Ltd');
     });
 
     it('asks nobody whose session has ended', async () => {

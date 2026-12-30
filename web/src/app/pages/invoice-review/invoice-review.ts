@@ -436,7 +436,7 @@ export class InvoiceReview {
   /** Where the invoice stands among the waiting ones, or how many are left without it. */
   protected readonly place = computed(() => {
     const waiting = this.queue.waiting();
-    if (this.tab() !== 'open' || waiting === 0) {
+    if (this.tab() !== 'open' || !waiting) {
       return '';
     }
     if (this.decided()) {
@@ -504,6 +504,12 @@ export class InvoiceReview {
         takeUntilDestroyed(),
       )
       .subscribe();
+    this.changed$
+      .pipe(
+        filter((id) => id === this.id()),
+        takeUntilDestroyed(),
+      )
+      .subscribe(() => this.catchUp());
     inject(ActivatedRoute)
       .paramMap.pipe(
         map((params) => params.get('id')!),
@@ -617,12 +623,8 @@ export class InvoiceReview {
 
   protected retry(invoice: InvoiceDetail): void {
     this.act(invoice, this.store.retry(invoice.id), ({ status }, here) => {
-      this.notify(
-        this.about(
-          invoice,
-          status === 'failed' ? 'It still could not be read.' : 'Reading it again…',
-        ),
-      );
+      const message = status === 'failed' ? 'It still could not be read.' : 'Reading it again…';
+      this.notify(here ? message : about(invoice, message));
       if (here) {
         this.reload();
       }
@@ -694,7 +696,9 @@ export class InvoiceReview {
     const focused = document.activeElement;
     const before = this.invoice()?.status;
     // The button with the focus goes away with the old state, so the focus moves on to the new one.
-    const moveFocus = before && invoice.status !== before && card?.contains(focused);
+    // After a decision on this page "Next" gets it, and the page must not jump to the fields before that.
+    const moveFocus =
+      before && invoice.status !== before && !this.decidedHere() && card?.contains(focused);
     const isNext = !before && this.visit > 1;
     const triedAgain = this.loadError() !== null && !!focused?.closest('.outdated');
 
@@ -750,34 +754,58 @@ export class InvoiceReview {
     action.subscribe({
       next: (answer) => {
         const here = this.isHere(visit);
-        this.settle(invoice, here);
+        this.settle(here);
         done(answer, here);
-        this.changed$.next();
+        // The person may have come back to it before the answer was here. That page has to catch up.
+        this.changed$.next(here ? undefined : invoice.id);
       },
       error: (error: StoreError) => {
         const here = this.isHere(visit);
-        this.settle(invoice, here);
+        this.settle(here);
         // Otherwise the store is on its way to the sign-in page, which says so itself.
         if (error.kind !== 'signedOut') {
           this.failed(invoice, error, here);
-          this.changed$.next();
+          this.changed$.next(here ? undefined : invoice.id);
         }
       },
     });
   }
 
-  private settle(invoice: InvoiceDetail, here: boolean): void {
+  private settle(here: boolean): void {
     if (here) {
       this.busy.set(false);
-    } else if (!this.destroyRef.destroyed && this.id() === invoice.id && !this.changed()) {
-      // The person has come back to it before the answer was here.
-      this.reload();
     }
+  }
+
+  /** The invoice on the screen may be another one by now. What somebody has typed stays, and is only told about it. */
+  private catchUp(): void {
+    if (!this.changed()) {
+      this.reload();
+      return;
+    }
+    const visit = this.visit;
+    this.store
+      .get(this.id())
+      .pipe(take(1))
+      .subscribe({
+        next: ({ version }) => {
+          if (!this.isHere(visit) || this.locked() || version === this.invoice()?.version) {
+            return;
+          }
+          if (this.changed()) {
+            this.complain('The invoice was changed in the meantime.');
+          } else {
+            this.reload();
+          }
+        },
+        // Nothing is lost: the store refuses to save an old version, and says why.
+        error: () => undefined,
+      });
   }
 
   private failed(invoice: InvoiceDetail, error: StoreError, here: boolean): void {
     if (!here) {
-      this.complain(this.about(invoice, error.message));
+      this.complain(about(invoice, error.message));
       return;
     }
     switch (error.kind) {
@@ -846,11 +874,11 @@ export class InvoiceReview {
   private showDecision(invoice: InvoiceDetail, here: boolean, message: string): void {
     this.queue.decided(invoice);
     if (!here) {
-      this.notify(this.about(invoice, message));
+      this.notify(about(invoice, message));
       return;
     }
-    this.show(invoice);
     this.decidedHere.set(true);
+    this.show(invoice);
     this.checked.set(message);
     this.focus(() => this.card()?.nativeElement.querySelector('app-review-done button'));
   }
@@ -858,13 +886,6 @@ export class InvoiceReview {
   /** False once the person has opened another invoice or page: then nothing may change what is there. */
   private isHere(visit: number): boolean {
     return !this.destroyRef.destroyed && this.visit === visit;
-  }
-
-  /** With another invoice on the screen, the message says which one it is about. */
-  private about(invoice: InvoiceDetail, message: string): string {
-    return this.destroyRef.destroyed || this.id() === invoice.id
-      ? message
-      : `${invoice.supplierName ?? invoice.originalFileName}: ${message}`;
   }
 
   private askFirst(question: Parameters<typeof ask>[1], yes: () => void): void {
@@ -921,6 +942,11 @@ export class InvoiceReview {
     this.complaint?.dismiss();
     this.complaint = null;
   }
+}
+
+/** A message that comes after the person has left the invoice says which one it is about. */
+function about(invoice: InvoiceDetail, message: string): string {
+  return `${invoice.supplierName ?? invoice.originalFileName}: ${message}`;
 }
 
 /** The fields and the lines as a whole say what is wrong with them. A single line does not. */

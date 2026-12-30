@@ -1293,7 +1293,7 @@ describe('InvoiceReview', () => {
 
     slow.error(new StoreError('other', 'That did not work. Please try again.'));
     await settled();
-    expect(messages()).toEqual(['That did not work. Please try again.']);
+    expect(messages()).toEqual(['Example Paper Ltd: That did not work. Please try again.']);
   });
 
   it('leaves it to the sign-in page to say that the session has ended', async () => {
@@ -1371,7 +1371,7 @@ describe('InvoiceReview', () => {
 
     slow.next(anInvoice({ status: 'approved' }));
     slow.complete();
-    await message('Invoice approved.');
+    await message('Example Paper Ltd: Invoice approved.');
     expect(address()).toBe('/invoices?status=approved');
   });
 

@@ -1,7 +1,7 @@
 import { Component, computed, input, output } from '@angular/core';
 import { MatButton } from '@angular/material/button';
 import { InvoiceDetail } from '../../core/models';
-import { NextStep, nextStep, NextStepButton } from './next-step';
+import { ignoreHeldEnter, NextStep, nextStep, NextStepButton } from './next-step';
 
 /** What stands beside Approve. Approve is off for as long as it is blocking, and never without a reason. */
 export function stepBefore(invoice: InvoiceDetail, changed: boolean): NextStep | null {
@@ -51,6 +51,7 @@ export function stepBefore(invoice: InvoiceDetail, changed: boolean): NextStep |
         disabledInteractive
         [disabled]="locked() || step()?.level === 'blocking'"
         [attr.aria-describedby]="step() ? 'next-step' : null"
+        (keydown)="ignoreHeldEnter($event)"
         (click)="$event.detail > 1 || approve.emit()"
       >
         Approve
@@ -133,5 +134,6 @@ export class ReviewFooter {
   /** Not for the second click of a double click: the first may have opened this invoice. */
   readonly approve = output();
 
+  protected readonly ignoreHeldEnter = ignoreHeldEnter;
   protected readonly step = computed(() => stepBefore(this.invoice(), this.changed()));
 }

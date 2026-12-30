@@ -2,6 +2,7 @@ import { DecimalPipe } from '@angular/common';
 import { Component, input, output } from '@angular/core';
 import { InvoiceSummary } from '../../core/models';
 import { Icon } from '../../ui/icon';
+import { ignoreHeldEnter } from './next-step';
 
 /** What follows a decision: the next invoice, or the way back when none is left. */
 @Component({
@@ -19,6 +20,7 @@ import { Icon } from '../../ui/icon';
     <button
       type="button"
       [attr.aria-describedby]="allDone() ? 'all-done' : null"
+      (keydown)="ignoreHeldEnter($event)"
       (click)="$event.detail > 1 || goOn.emit()"
     >
       @if (next(); as next) {
@@ -116,4 +118,6 @@ export class ReviewDone {
 
   /** To the next one, or to the list. Not for the second click of a double click on Approve. */
   readonly goOn = output();
+
+  protected readonly ignoreHeldEnter = ignoreHeldEnter;
 }

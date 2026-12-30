@@ -79,6 +79,15 @@ describe('UnsavedChanges', () => {
     expect(again).toHaveBeenCalledExactlyOnceWith(true);
   });
 
+  it('takes the question away when the session ends, and nobody has agreed', async () => {
+    unsaved.watch(() => true);
+    const answered = mayLeave();
+    await vi.waitFor(() => expect(dialogs()).toHaveLength(1));
+    email.set(null);
+    await vi.waitFor(() => expect(dialogs()).toEqual([]));
+    expect(answered).toHaveBeenCalledExactlyOnceWith(false);
+  });
+
   it('asks nobody who is signed out: there is nothing left to save with', () => {
     unsaved.watch(() => true);
     email.set(null);
