@@ -5,7 +5,7 @@
 workflows=/seed/workflows
 marker=/home/node/.n8n/.seeded
 
-# The settings go through a pipe: printf is part of the shell, so no other process gets to see them.
+# The settings go through a pipe: printf is part of the shell, so they never appear in a process argument.
 fingerprint() {
   {
     sha256sum "$0" "$workflows"/*.json
@@ -23,6 +23,10 @@ import_credentials() (
   node -e '
     const { READER_SHARED_KEY, ANTHROPIC_API_KEY, IMAP_HOST, IMAP_PORT, IMAP_USER, IMAP_PASSWORD } = process.env;
     const port = Number(IMAP_PORT || 993);
+    if (!Number.isInteger(port) || port < 1 || port > 65535) {
+      console.error("IMAP_PORT is not a port number. Correct it in .env, or leave it empty for 993.");
+      process.exit(1);
+    }
     console.log(JSON.stringify([
       {
         id: "anthropic-reader",
@@ -94,7 +98,7 @@ else
     echo "$current" > "$marker"
     echo "Credentials and workflows are ready."
   else
-    echo "IMPORT FAILED: invoices will not be read. The reason is above. The next start tries again."
+    echo "IMPORT FAILED: invoices may not be read. The reason is above. The next start tries again."
   fi
 fi
 
