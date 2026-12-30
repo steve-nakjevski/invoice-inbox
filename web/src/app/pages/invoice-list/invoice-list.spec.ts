@@ -24,7 +24,11 @@ class ReviewScreen {}
 describe('InvoiceList', () => {
   const pdf = new File(['%PDF-1.7'], 'invoice.pdf', { type: 'application/pdf' });
   const didNotWork = new StoreError('other', 'That did not work. Please try again.');
-  const noInvoices = { processing: 0, needsReview: 0, approved: 0, rejected: 0, failed: 0 };
+  const noInvoices: Answer = {
+    items: [],
+    counts: { processing: 0, needsReview: 0, approved: 0, rejected: 0, failed: 0 },
+    waiting: { withProblems: 0, totals: [], firstId: null },
+  };
   let store: FakeInvoiceStore;
   let harness: RouterTestingHarness;
 
@@ -116,7 +120,7 @@ describe('InvoiceList', () => {
 
   it('loads the tab named in the URL and changes the URL when a tab is clicked', async () => {
     await open('/invoices?status=failed', aFailedInvoice({ originalFileName: 'scan.pdf' }));
-    expect(store.list).toHaveBeenCalledExactlyOnceWith('failed');
+    expect(store.list).toHaveBeenCalledExactlyOnceWith('open');
     expect(tabs()[2].getAttribute('aria-selected')).toBe('true');
     expect(cells()[0]).toContain('scan.pdf');
 
@@ -127,14 +131,14 @@ describe('InvoiceList', () => {
 
     await press(tabs()[0]);
     expect(address()).toBe('/invoices');
-    expect(store.list).toHaveBeenLastCalledWith('needsReview');
+    expect(store.list).toHaveBeenLastCalledWith('open');
   });
 
   it.each(['nonsense', 'constructor', ''])(
     'counts the unknown status "%s" as needs review',
     async (status) => {
       await open(`/invoices?status=${status}`);
-      expect(store.list).toHaveBeenCalledExactlyOnceWith('needsReview');
+      expect(store.list).toHaveBeenCalledExactlyOnceWith('open');
       expect(tabs()[0].getAttribute('aria-selected')).toBe('true');
     },
   );
@@ -347,7 +351,7 @@ describe('InvoiceList', () => {
     expect(page().textContent).not.toContain('Nothing here yet.');
 
     // The same element says it again for another tab: a screen reader only reads changes out loud.
-    answer.next({ items: [], counts: { ...noInvoices } });
+    answer.next(noInvoices);
     answer.complete();
     await settled();
     expect(text(status)).toBe('');

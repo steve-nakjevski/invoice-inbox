@@ -7,8 +7,8 @@ import {
   InvoiceDetail,
   InvoiceFields,
   InvoiceList,
-  InvoiceStatus,
   InvoiceSummary,
+  InvoiceView,
   Problem,
   StoreError,
 } from './models';
@@ -40,8 +40,9 @@ export class HttpInvoiceStore extends InvoiceStore {
 
   override readonly canUploadFiles = true;
 
-  override list(status: InvoiceStatus): Observable<InvoiceList> {
-    return this.translated(this.http.get<InvoiceList>(invoices, { params: { status } }));
+  override list(view: InvoiceView): Observable<InvoiceList> {
+    const params = { status: view };
+    return this.translated(this.http.get<InvoiceList>(invoices, { params }));
   }
 
   override get(id: string): Observable<InvoiceDetail> {

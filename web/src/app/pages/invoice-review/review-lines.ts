@@ -243,7 +243,7 @@ export class ReviewLines {
     this.changes();
     const refusal = refusalOf(this.lines());
     const problems = this.problems().get(this.lines()) ?? [];
-    return refusal === null ? problems : [{ message: refusal, blocksApproval: true }, ...problems];
+    return refusal === null ? problems : [{ message: refusal, level: 'blocking' }, ...problems];
   });
 
   protected add(): void {

@@ -26,29 +26,40 @@ class SignIn {}
 const wrongTotal: Problem = {
   code: 'totalsMismatch',
   field: 'total',
-  message: 'Subtotal plus tax is 1250.50, but the total says 1350.50.',
-  blocksApproval: true,
+  level: 'blocking',
+  title: "Total doesn't add up",
+  message: 'Subtotal plus tax is 1,250.50, but the total says 1,350.50.',
+  sum: { expected: 1250.5, stated: 1350.5, difference: 100 },
 };
 const wrongLine: Problem = {
   code: 'lineMismatch',
   field: 'lines[1].amount',
-  message: 'Line 2: 3 × 10.00 is 30.00, but the amount says 40.00.',
-  blocksApproval: true,
+  level: 'warning',
+  title: "Line 2 doesn't add up",
+  message: 'Quantity × unit price is 30.00, but the amount says 40.00.',
+  sum: { expected: 30, stated: 40, difference: 10 },
 };
 const newSupplier: Problem = {
   code: 'unknownSupplier',
   field: 'supplierName',
-  message: 'New supplier: no approved invoice from it yet.',
-  blocksApproval: false,
+  level: 'note',
+  title: 'New supplier',
+  message: 'No approved invoice from it yet.',
+  sum: null,
 };
 const taxIncluded: Problem = {
   code: 'taxIncluded',
   field: 'tax',
+  level: 'note',
+  title: 'Prices include tax',
   message: 'The line amounts already include the tax of 250.50.',
-  blocksApproval: false,
+  sum: null,
 };
 const paper = { description: 'Paper', quantity: 2, unitPrice: 500, amount: 1000 };
 const pens = { description: 'Pens', quantity: 3, unitPrice: 10, amount: 40 };
+
+/** A problem as the page shows it. */
+const shown = ({ title, message }: Problem) => `${title}. ${message}`;
 
 describe('InvoiceReview', () => {
   let store: FakeInvoiceStore;
@@ -208,14 +219,16 @@ describe('InvoiceReview', () => {
     const noNumber: Problem = {
       code: 'missingField',
       field: 'invoiceNumber',
-      message: 'The invoice number is missing.',
-      blocksApproval: true,
+      level: 'blocking',
+      title: 'Invoice number is missing',
+      message: 'Type in the number shown on the PDF.',
+      sum: null,
     };
     await open(anInvoice({ canApprove: false, problems: [noNumber, wrongTotal, newSupplier] }));
 
-    expect(notes('Invoice number')).toEqual([noNumber.message]);
-    expect(notes('Total')).toEqual([wrongTotal.message]);
-    expect(notes('Supplier')).toEqual([newSupplier.message]);
+    expect(notes('Invoice number')).toEqual([shown(noNumber)]);
+    expect(notes('Total')).toEqual([shown(wrongTotal)]);
+    expect(notes('Supplier')).toEqual([shown(newSupplier)]);
     expect(notes('Tax')).toEqual([]);
     expect(field('Total').querySelector('.blocking')).not.toBeNull();
     expect(field('Supplier').querySelector('.blocking')).toBeNull();
@@ -223,7 +236,7 @@ describe('InvoiceReview', () => {
     expect(control('Supplier').getAttribute('aria-invalid')).toBe('false');
     expect(summary()).toContain('2 to fix before you can approve');
     for (const problem of [noNumber, wrongTotal, newSupplier]) {
-      expect(summary()).toContain(problem.message);
+      expect(summary()).toContain(shown(problem));
     }
   });
 
@@ -238,35 +251,37 @@ describe('InvoiceReview', () => {
   });
 
   it('shows a line problem under that line (field "lines[1].amount")', async () => {
-    await open(anInvoice({ lines: [paper, pens], canApprove: false, problems: [wrongLine] }));
+    await open(anInvoice({ lines: [paper, pens], problems: [wrongLine] }));
 
     expect(notes('Amount', lines()[0])).toEqual([]);
-    expect(notes('Amount', lines()[1])).toEqual([wrongLine.message]);
+    expect(notes('Amount', lines()[1])).toEqual([shown(wrongLine)]);
 
     // It stays with its line when the line above it goes.
     await press('Remove line 1');
     expect(values(['Description'], lines()[0])).toEqual(['Pens']);
-    expect(notes('Amount', lines()[0])).toEqual([wrongLine.message]);
+    expect(notes('Amount', lines()[0])).toEqual([shown(wrongLine)]);
   });
 
   it('shows a problem of the lines as a whole above them', async () => {
     const noLines: Problem = {
       code: 'missingField',
       field: 'lines',
-      message: 'The invoice has no lines.',
-      blocksApproval: true,
+      level: 'blocking',
+      title: 'Lines are missing',
+      message: 'Add at least one line.',
+      sum: null,
     };
     await open(anInvoice({ lines: [], canApprove: false, problems: [noLines] }));
 
-    expect(text(page().querySelector('app-review-lines')!)).toContain(noLines.message);
-    expect(summary()).toContain(noLines.message);
+    expect(text(page().querySelector('app-review-lines')!)).toContain(shown(noLines));
+    expect(summary()).toContain(shown(noLines));
   });
 
-  it('disables Approve while a blocking problem exists, with its message as tooltip', async () => {
+  it('disables Approve while a blocking problem exists, with its title as tooltip', async () => {
     await open(anInvoice({ canApprove: false, problems: [newSupplier, wrongTotal] }));
 
     expect(isDisabled('Approve')).toBe(true);
-    expect(reason('Approve')).toBe(wrongTotal.message);
+    expect(reason('Approve')).toBe(wrongTotal.title);
     // Not taken out of the tab order, so that the reason can be reached.
     expect(button('Approve').disabled).toBe(false);
 
@@ -283,7 +298,7 @@ describe('InvoiceReview', () => {
     expect(reason('Approve')).toBe('Save your changes first.');
     expect(isDisabled('Save and check')).toBe(false);
     expect(summary()).toContain('Save your changes to check them again.');
-    expect(summary()).toContain(newSupplier.message);
+    expect(summary()).toContain(shown(newSupplier));
     expect(summary()).not.toContain('Ready to approve');
     await press('Approve');
     expect(store.approve).not.toHaveBeenCalled();
@@ -327,7 +342,7 @@ describe('InvoiceReview', () => {
     });
     expect(values(['Supplier', 'Total'])).toEqual(['Example Paper', '1250.50']);
     expect(notes('Total')).toEqual([]);
-    expect(notes('Supplier')).toEqual([newSupplier.message]);
+    expect(notes('Supplier')).toEqual([shown(newSupplier)]);
     expect(summary()).toContain('Ready to approve');
     expect(isDisabled('Approve')).toBe(false);
 
@@ -354,7 +369,7 @@ describe('InvoiceReview', () => {
     await press('Approve');
 
     expect(address()).toBe('/invoices/one');
-    expect(notes('Total')).toEqual([wrongTotal.message]);
+    expect(notes('Total')).toEqual([shown(wrongTotal)]);
     expect(summary()).toContain('1 to fix before you can approve');
     expect(isDisabled('Approve')).toBe(true);
     await message('Fix the highlighted problems first.');
@@ -423,7 +438,7 @@ describe('InvoiceReview', () => {
   it('shows the "line amounts already include the tax" note under Tax as a warning, and Approve stays enabled', async () => {
     await open(anInvoice({ problems: [taxIncluded] }));
 
-    expect(notes('Tax')).toEqual([taxIncluded.message]);
+    expect(notes('Tax')).toEqual([shown(taxIncluded)]);
     expect(field('Tax').querySelector('.blocking')).toBeNull();
     expect(field('Tax').querySelector('[aria-label="Warning:"]')).not.toBeNull();
     expect(summary()).toContain('Ready to approve');
@@ -494,7 +509,7 @@ describe('InvoiceReview', () => {
     expect(store.enterByHand).toHaveBeenCalledExactlyOnceWith('one');
     expect(address()).toBe('/invoices/one');
     expect(text(page().querySelector('app-status-chip')!)).toBe('Needs review');
-    expect(notes('Total')).toEqual(['The total is missing.']);
+    expect(notes('Total')).toEqual(['Total is missing. Type in the total shown on the PDF.']);
     expect(document.activeElement).toBe(control('Supplier'));
 
     // The version is the new one.

@@ -14,33 +14,35 @@ describe('ProblemList', () => {
     return fixture.nativeElement;
   }
 
-  const heading = (element: HTMLElement) =>
-    element.querySelector('.heading')!.textContent.replace(/\s+/g, ' ').trim();
+  const text = (element: Element) => element.textContent.replace(/\s+/g, ' ').trim();
+  const heading = (element: HTMLElement) => text(element.querySelector('.heading')!);
 
   it('counts only what blocks the approval, and lists that first', async () => {
     const element = await summary(
       [
-        { message: 'A warning.', blocksApproval: false },
-        { message: 'A mistake.', blocksApproval: true },
+        { title: 'New supplier', message: 'A note.', level: 'note' },
+        { title: 'Total is missing', message: 'A mistake.', level: 'blocking' },
+        { message: 'A refusal.', level: 'blocking' },
       ],
       false,
     );
     expect(element.getAttribute('role')).toBe('status');
-    expect(heading(element)).toBe('1 to fix before you can approve');
-    expect([...element.querySelectorAll('li')].map((item) => item.textContent.trim())).toEqual([
-      'A mistake.',
-      'A warning.',
+    expect(heading(element)).toBe('2 to fix before you can approve');
+    expect([...element.querySelectorAll('li')].map(text)).toEqual([
+      'Total is missing. A mistake.',
+      'A refusal.',
+      'New supplier. A note.',
     ]);
   });
 
   it('is ready to approve with warnings', async () => {
-    const element = await summary([{ message: 'A warning.', blocksApproval: false }], true);
+    const element = await summary([{ message: 'A warning.', level: 'warning' }], true);
     expect(heading(element)).toBe('Ready to approve');
     expect(element.textContent).toContain('A warning.');
   });
 
   it('asks to save again after a change', async () => {
-    const blocked = await summary([{ message: 'A mistake.', blocksApproval: true }], false, true);
+    const blocked = await summary([{ message: 'A mistake.', level: 'blocking' }], false, true);
     expect(heading(blocked)).toBe(`1 to fix before you can approve ${again}`);
     expect(heading(await summary([], true, true))).toBe(again);
   });

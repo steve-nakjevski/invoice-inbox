@@ -208,11 +208,11 @@ export class ReviewField {
     const control = this.control();
     const refusal = control.touched ? refusalOf(control) : null;
     const problems = this.problems()?.get(control) ?? [];
-    return refusal === null ? problems : [{ message: refusal, blocksApproval: true }, ...problems];
+    return refusal === null ? problems : [{ message: refusal, level: 'blocking' }, ...problems];
   });
 
   protected readonly matcher: ErrorStateMatcher = {
-    isErrorState: () => this.notes().some((note) => note.blocksApproval),
+    isErrorState: () => this.notes().some((note) => note.level === 'blocking'),
   };
 
   /** To the form a half-typed date is no date at all. Only the input itself knows better. */

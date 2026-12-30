@@ -553,7 +553,7 @@ export class InvoiceReview {
       return '';
     }
     return (
-      invoice.problems.find((problem) => problem.blocksApproval)?.message ??
+      invoice.problems.find((problem) => problem.level === 'blocking')?.title ??
       'This invoice cannot be approved.'
     );
   });
@@ -790,7 +790,7 @@ export class InvoiceReview {
       }
       // Only a single field shows it itself.
       if (!(control instanceof FormControl)) {
-        others.push({ message, blocksApproval: true });
+        others.push({ message, level: 'blocking' });
       }
     }
     this.otherRefusals.set(others);

@@ -25,6 +25,16 @@ export interface InvoiceFields {
   total: number | null;
 }
 
+/** How much a problem matters. Only a blocking one stops the approval. */
+export type ProblemLevel = 'blocking' | 'warning' | 'note';
+
+/** Two amounts that should be the same: what the others add up to, and what the invoice says. */
+export interface ProblemSum {
+  expected: number;
+  stated: number;
+  difference: number;
+}
+
 export interface Problem {
   code:
     | 'missingField'
@@ -34,8 +44,18 @@ export interface Problem {
     | 'unknownSupplier'
     | 'taxIncluded';
   field: string | null;
+  level: ProblemLevel;
+  title: string;
   message: string;
-  blocksApproval: boolean;
+  /** Only when two amounts do not match. */
+  sum: ProblemSum | null;
+}
+
+const levels: readonly ProblemLevel[] = ['blocking', 'warning', 'note'];
+
+/** The most serious level of the problems, or null when there are none. */
+export function worstLevel(problems: readonly Problem[]): ProblemLevel | null {
+  return levels.find((level) => problems.some((problem) => problem.level === level)) ?? null;
 }
 
 export interface InvoiceSummary {
@@ -51,10 +71,11 @@ export interface InvoiceSummary {
   createdAt: string;
   failureReason: string | null;
   canRetry: boolean;
+  /** Empty unless the invoice waits for review. */
+  problems: Problem[];
 }
 
 export interface InvoiceDetail extends InvoiceSummary, InvoiceFields {
-  problems: Problem[];
   canApprove: boolean;
   needsDuplicateConfirmation: boolean;
   enteredByHand: boolean;
@@ -62,9 +83,23 @@ export interface InvoiceDetail extends InvoiceSummary, InvoiceFields {
   version: number;
 }
 
+/** What the list can show. "open" is everything that still needs somebody, or is being read. */
+export type InvoiceView = 'open' | 'approved' | 'rejected';
+
+/** All invoices waiting for review in short, whichever view was asked for. */
+export interface Waiting {
+  /** How many have a problem that is more than a note. */
+  withProblems: number;
+  /** Sorted by currency. */
+  totals: { currency: string; total: number }[];
+  /** The invoice to review first. */
+  firstId: string | null;
+}
+
 export interface InvoiceList {
   items: InvoiceSummary[];
   counts: Record<InvoiceStatus, number>;
+  waiting: Waiting;
 }
 
 /** Why a call to the invoice store did not work. The message can be shown as it is. */

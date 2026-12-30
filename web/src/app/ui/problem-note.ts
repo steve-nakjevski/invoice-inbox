@@ -1,14 +1,14 @@
 import { Component, input } from '@angular/core';
 import { Problem } from '../core/models';
 
-/** The part of a problem that is shown. */
-export type Note = Pick<Problem, 'message' | 'blocksApproval'>;
+/** The part of a problem that is shown. What a field refuses to take has no title. */
+export type Note = Pick<Problem, 'message' | 'level'> & Partial<Pick<Problem, 'title'>>;
 
 /** One problem in one line: what must be fixed, or a warning. */
 @Component({
   selector: 'app-problem-note',
   template: `
-    @if (note().blocksApproval) {
+    @if (note().level === 'blocking') {
       <svg viewBox="0 0 24 24" width="16" height="16" role="img" aria-label="Must be fixed:">
         <circle cx="12" cy="12" r="9" />
         <path d="M12 7.5v5.5m0 3.2v.1" />
@@ -18,9 +18,14 @@ export type Note = Pick<Problem, 'message' | 'blocksApproval'>;
         <path d="M12 4 21 19.5H3zM12 10v4.5m0 2.4v.1" />
       </svg>
     }
-    <span>{{ note().message }}</span>
+    <span>
+      @if (note().title; as title) {
+        {{ title }}.
+      }
+      {{ note().message }}
+    </span>
   `,
-  host: { '[class.blocking]': 'note().blocksApproval' },
+  host: { '[class.blocking]': "note().level === 'blocking'" },
   styles: `
     :host {
       display: flex;

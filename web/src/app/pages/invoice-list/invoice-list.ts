@@ -33,7 +33,7 @@ import {
 } from 'rxjs';
 import { InvoiceStore } from '../../core/invoice-store';
 import { INVOICES_CHANGED } from '../../core/invoices-changed';
-import { InvoiceStatus, InvoiceSummary, StoreError } from '../../core/models';
+import { InvoiceStatus, InvoiceSummary, InvoiceView, StoreError } from '../../core/models';
 import { LoadingRows } from '../../ui/loading-rows';
 import { statusNames } from '../../ui/status-chip';
 import { UploadDropZone } from '../../ui/upload-drop-zone';
@@ -48,6 +48,11 @@ const tabs: readonly InvoiceStatus[] = [
   'approved',
   'rejected',
 ];
+
+/** The store lists everything that is still open together. */
+function viewOf(status: InvoiceStatus): InvoiceView {
+  return status === 'approved' || status === 'rejected' ? status : 'open';
+}
 
 const emptyHints: Record<InvoiceStatus, string> = {
   needsReview: 'Invoices wait here for you once they have been read.',
@@ -908,11 +913,11 @@ export class InvoiceList {
 
   /** Loads the list, and goes on every few seconds for as long as something is being read. */
   private load(status: InvoiceStatus): Observable<unknown> {
-    return defer(() => this.store.list(status)).pipe(
+    return defer(() => this.store.list(viewOf(status))).pipe(
       take(1),
       tap(({ items, counts }) => {
         this.keepFocus();
-        this.invoices.set(items);
+        this.invoices.set(items.filter((invoice) => invoice.status === status));
         this.counts.set(counts);
         this.loadFailed.set(false);
       }),

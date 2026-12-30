@@ -4,8 +4,10 @@ import {
   InvoiceDetail,
   InvoiceStatus,
   InvoiceSummary,
+  InvoiceView,
   Problem,
   StoreError,
+  Waiting,
 } from '../app/core/models';
 
 /** An invoice that needs review and has no problems, with the given values in place of its own. */
@@ -67,24 +69,34 @@ const nothingRead = {
 const missingTotal: Problem = {
   code: 'missingField',
   field: 'total',
-  message: 'The total is missing.',
-  blocksApproval: true,
+  level: 'blocking',
+  title: 'Total is missing',
+  message: 'Type in the total shown on the PDF.',
+  sum: null,
+};
+
+const statusesOf: Record<InvoiceView, readonly InvoiceStatus[]> = {
+  open: ['needsReview', 'failed', 'processing'],
+  approved: ['approved'],
+  rejected: ['rejected'],
 };
 
 /**
  * The invoices in memory, for tests. Every method is a spy that answers at once and can be told to answer
- * differently. An outdated version is a conflict, as in the API.
+ * differently. The list keeps the order in which the invoices were given. An outdated version is a conflict, as in
+ * the API.
  */
 export class FakeInvoiceStore implements InvoiceStore {
   canUploadFiles = true;
 
   constructor(public invoices: InvoiceDetail[] = []) {}
 
-  readonly list = vi.fn<InvoiceStore['list']>((status) =>
+  readonly list = vi.fn<InvoiceStore['list']>((view) =>
     defer(() =>
       of({
-        items: this.invoices.filter((invoice) => invoice.status === status).map(summary),
+        items: this.invoices.filter(({ status }) => statusesOf[view].includes(status)).map(summary),
         counts: this.counts(),
+        waiting: this.waiting(),
       }),
     ),
   );
@@ -165,12 +177,30 @@ export class FakeInvoiceStore implements InvoiceStore {
     }
     return counts;
   }
+
+  private waiting(): Waiting {
+    const waiting = this.invoices.filter((invoice) => invoice.status === 'needsReview');
+    const totals = new Map<string, number>();
+    for (const { currency, total } of waiting) {
+      if (currency !== null && total !== null) {
+        totals.set(currency, (totals.get(currency) ?? 0) + total);
+      }
+    }
+    return {
+      withProblems: waiting.filter(({ problems }) => problems.some(({ level }) => level !== 'note'))
+        .length,
+      totals: [...totals.keys()]
+        .sort()
+        .map((currency) => ({ currency, total: totals.get(currency)! })),
+      firstId: waiting[0]?.id ?? null,
+    };
+  }
 }
 
 /** Only what the list gets from the API: there is no version in it, for example. */
 function summary(invoice: InvoiceDetail): InvoiceSummary {
   const { id, status, source, originalFileName, supplierName, invoiceNumber } = invoice;
-  const { invoiceDate, currency, total, createdAt, failureReason, canRetry } = invoice;
+  const { invoiceDate, currency, total, createdAt, failureReason, canRetry, problems } = invoice;
   return {
     id,
     status,
@@ -184,5 +214,6 @@ function summary(invoice: InvoiceDetail): InvoiceSummary {
     createdAt,
     failureReason,
     canRetry,
+    problems,
   };
 }

@@ -90,9 +90,11 @@ export class ProblemList {
   readonly unsaved = input(false);
 
   protected readonly blocking = computed(
-    () => this.problems().filter((problem) => problem.blocksApproval).length,
+    () => this.problems().filter((problem) => problem.level === 'blocking').length,
   );
   protected readonly blockingFirst = computed(() =>
-    [...this.problems()].sort((a, b) => Number(b.blocksApproval) - Number(a.blocksApproval)),
+    [...this.problems()].sort(
+      (a, b) => Number(b.level === 'blocking') - Number(a.level === 'blocking'),
+    ),
   );
 }
