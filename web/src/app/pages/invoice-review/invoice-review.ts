@@ -22,6 +22,7 @@ import {
   EMPTY,
   filter,
   map,
+  merge,
   Observable,
   repeat,
   startWith,
@@ -33,8 +34,10 @@ import {
 } from 'rxjs';
 import { InvoiceStore } from '../../core/invoice-store';
 import { INVOICES_CHANGED } from '../../core/invoices-changed';
-import { InvoiceDetail, InvoiceStatus, StoreError } from '../../core/models';
+import { InvoiceDetail, InvoiceView, StoreError } from '../../core/models';
 import { PageHeader } from '../../core/page-header';
+import { ReviewQueue } from '../../core/review-queue';
+import { UnsavedChanges } from '../../core/unsaved-changes';
 import { ask } from '../../ui/confirm-dialog';
 import { Icon } from '../../ui/icon';
 import { PdfPane } from '../../ui/pdf-pane';
@@ -52,15 +55,18 @@ import {
   refuse,
   shownForm,
 } from './invoice-form';
-import { findings, NextStep, nextStep, NextStepButton } from './next-step';
+import { findings } from './next-step';
+import { ReviewDone } from './review-done';
+import { ReviewFooter, stepBefore } from './review-footer';
 import { ReviewForm } from './review-form';
 import { ReviewHead } from './review-head';
+import { ReviewRail } from './review-rail';
 
 const pollEveryMs = 3_000;
 const noticeMs = 5_000;
 
 const correctMarked = 'Some values cannot be saved. Correct the marked fields.';
-const shownInRed = 'Some values cannot be saved. The reason is shown in red.';
+const shownOnPage = 'Some values cannot be saved. The reason is shown on the page.';
 const nothingMarked = 'Some values cannot be saved. Check the dates and numbers.';
 const notTheLatest = 'The latest version of this invoice could not be loaded.';
 
@@ -70,12 +76,15 @@ const notTheLatest = 'The latest version of this invoice could not be loaded.';
     Icon,
     MatButton,
     MatProgressSpinner,
-    NextStepButton,
     PdfPane,
     ProblemNote,
+    ReviewDone,
+    ReviewFooter,
     ReviewForm,
     ReviewHead,
+    ReviewRail,
   ],
+  host: { '(window:beforeunload)': 'keepTab($event)' },
   template: `
     <p class="status" role="status">{{ progress() || refusals() || found() }}</p>
     @if (invoice() && loadError()) {
@@ -84,7 +93,13 @@ const notTheLatest = 'The latest version of this invoice could not be loaded.';
         <button matButton type="button" (click)="tryAgain()">Try again</button>
       </div>
     }
-    <div class="panes" [class.alone]="!invoice()">
+    <div class="panes" [class.alone]="!invoice()" [class.queued]="queued()">
+      @if (queued()) {
+        <app-review-rail
+          [currentId]="id()"
+          [nextId]="decidedHere() ? (next()?.id ?? null) : null"
+        />
+      }
       @if (invoice(); as invoice) {
         <app-pdf-pane [invoiceId]="invoice.id" />
       }
@@ -92,7 +107,7 @@ const notTheLatest = 'The latest version of this invoice could not be loaded.';
       <section #card tabindex="-1" aria-label="Invoice values">
         @if (invoice(); as invoice) {
           <div class="scroll">
-            <app-review-head [invoice]="invoice" />
+            <app-review-head [invoice]="invoice" [place]="place()" />
             @if (form(); as form) {
               @if (general().length > 0) {
                 <div class="general">
@@ -158,50 +173,25 @@ const notTheLatest = 'The latest version of this invoice could not be loaded.';
               </div>
             }
           </div>
-          @if (form(); as form) {
+          @if (decidedHere()) {
+            <app-review-done
+              [decision]="invoice.status === 'approved' ? 'approved' : 'rejected'"
+              [next]="next()"
+              [allDone]="queue.waiting() === 0"
+              (goOn)="goOn()"
+            />
+          } @else if (form(); as form) {
             @if (!decided()) {
-              <footer>
-                <button
-                  matButton
-                  type="button"
-                  class="reject"
-                  disabledInteractive
-                  [disabled]="locked()"
-                  (click)="reject(invoice)"
-                >
-                  Reject
-                </button>
-                <button
-                  #saveButton
-                  matButton="outlined"
-                  type="button"
-                  class="save"
-                  disabledInteractive
-                  [disabled]="locked() || !changed()"
-                  (click)="save(invoice, form)"
-                >
-                  Save and check
-                </button>
-                <div class="decide">
-                  @if (step(); as step) {
-                    <app-next-step
-                      [step]="step"
-                      [within]="card"
-                      [otherwise]="changed() ? saveButton : card"
-                    />
-                  }
-                  <button
-                    matButton="filled"
-                    type="button"
-                    disabledInteractive
-                    [disabled]="locked() || blocked()"
-                    [attr.aria-describedby]="step() ? 'next-step' : null"
-                    (click)="approve(invoice)"
-                  >
-                    Approve
-                  </button>
-                </div>
-              </footer>
+              <footer
+                app-review-footer
+                [invoice]="invoice"
+                [changed]="changed()"
+                [locked]="locked()"
+                [card]="card"
+                (reject)="reject(invoice)"
+                (save)="save(invoice, form)"
+                (approve)="approve(invoice)"
+              ></footer>
             }
           }
         } @else if (loadError(); as error) {
@@ -283,38 +273,6 @@ const notTheLatest = 'The latest version of this invoice could not be loaded.';
       border-radius: var(--radius-large);
     }
 
-    footer {
-      position: sticky;
-      bottom: 0;
-      z-index: 1;
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 8px;
-      padding: 12px max(16px, 50% - 380px);
-      border-top: 1px solid var(--line);
-      background: var(--panel);
-      --mat-button-filled-horizontal-padding: 13px;
-      --mat-button-outlined-horizontal-padding: 13px;
-      --mat-button-outlined-disabled-outline-color: transparent;
-      --mat-button-outlined-disabled-label-text-color: var(
-        --mat-button-filled-disabled-label-text-color
-      );
-    }
-
-    footer button {
-      flex-shrink: 0;
-      white-space: nowrap;
-    }
-
-    .save[aria-disabled='true'] {
-      background: var(--label);
-    }
-
-    footer .reject {
-      margin-left: -10px;
-    }
-
     .reject {
       --mat-button-text-label-text-color: var(--ink);
       --mat-button-text-label-text-weight: 600;
@@ -323,14 +281,6 @@ const notTheLatest = 'The latest version of this invoice could not be loaded.';
     .reject:hover:not([aria-disabled='true']) {
       --mat-button-text-label-text-color: var(--red);
       --mat-button-text-state-layer-color: var(--red);
-    }
-
-    /* Together, also when there is not enough room for all in one row. */
-    .decide {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      margin-left: auto;
     }
 
     .state {
@@ -380,19 +330,32 @@ const notTheLatest = 'The latest version of this invoice could not be loaded.';
       color: var(--red);
     }
 
-    /* Both panes as high as the window allows; the values scroll next to the PDF. Same width as in PdfPane. */
+    /*
+     * All panes as high as the window allows; the values and the side list scroll next to the PDF. Same width as in
+     * PdfPane and ReviewRail.
+     */
     @media (min-width: 1200px) {
       :host {
         min-height: 400px;
       }
 
       .panes {
-        grid-template: minmax(0, 1fr) / minmax(0, 1fr) clamp(476px, 35.4vw, 540px);
+        --rail: clamp(204px, 15.4vw, 236px);
+        --values: clamp(476px, 35.4vw, 540px);
+        grid-template: minmax(0, 1fr) / minmax(0, 1fr) var(--values);
         min-height: 0;
+      }
+
+      .queued {
+        grid-template-columns: var(--rail) minmax(0, 1fr) var(--values);
       }
 
       .alone {
         grid-template-columns: minmax(0, 1fr);
+      }
+
+      .alone.queued {
+        grid-template-columns: var(--rail) minmax(0, 1fr);
       }
 
       section {
@@ -407,20 +370,11 @@ const notTheLatest = 'The latest version of this invoice could not be loaded.';
         scrollbar-width: thin;
         scrollbar-color: var(--line-2) transparent;
       }
-
-      footer {
-        position: static;
-        padding-inline: 22px;
-      }
     }
 
     @media (max-height: 820px) {
       .scroll {
         padding-block: 12px;
-      }
-
-      footer {
-        padding-block: 10px;
       }
     }
   `,
@@ -434,10 +388,21 @@ export class InvoiceReview {
   private readonly injector = inject(Injector);
   private readonly changed$ = inject(INVOICES_CHANGED);
   private readonly header = inject(PageHeader);
+  private readonly unsaved = inject(UnsavedChanges);
+  protected readonly queue = inject(ReviewQueue);
   private readonly card = viewChild<ElementRef<HTMLElement>>('card');
 
   protected readonly notTheLatest = notTheLatest;
   private readonly reload$ = new Subject<void>();
+  /** The invoice is not what the side list knows any more. */
+  private readonly news$ = new Subject<void>();
+
+  /** The invoice that the address asks for. It may not be here yet. */
+  protected readonly id = signal('');
+  /** Counts the invoices opened on this page. What was started on an earlier one must not change this one. */
+  private visit = 0;
+  /** The tab that this one was opened from, as far as the first answer tells. Stays when the invoice is decided. */
+  private readonly tab = signal<InvoiceView | null>(null);
 
   /** As it was last loaded or answered. Null until the first answer. */
   protected readonly invoice = signal<InvoiceDetail | null>(null);
@@ -461,6 +426,26 @@ export class InvoiceReview {
   protected readonly decided = computed(() =>
     ['approved', 'rejected'].includes(this.invoice()?.status ?? ''),
   );
+  /** True once this page has decided it. Not for a decision that somebody has made elsewhere. */
+  protected readonly decidedHere = signal(false);
+
+  protected readonly queued = computed(
+    () => this.queue.items().length > 0 && (this.tab() ?? 'open') === 'open',
+  );
+  protected readonly next = computed(() => this.queue.nextAfter(this.id()));
+  /** Where the invoice stands among the waiting ones, or how many are left without it. */
+  protected readonly place = computed(() => {
+    const waiting = this.queue.waiting();
+    if (this.tab() !== 'open' || waiting === 0) {
+      return '';
+    }
+    if (this.decided()) {
+      return `${waiting} still waiting`;
+    }
+    const position = this.queue.position(this.id());
+    return position === null ? '' : `${position} of ${waiting}`;
+  });
+
   protected readonly problems = computed<ProblemsByControl>(() => {
     const [invoice, form] = [this.invoice(), this.form()];
     return form && invoice && !this.decided()
@@ -493,7 +478,10 @@ export class InvoiceReview {
   protected readonly changed = computed(() => {
     this.edits();
     const form = this.form();
-    return form !== null && (form.invalid || JSON.stringify(form.getRawValue()) !== this.filled);
+    if (form === null || this.decided()) {
+      return false;
+    }
+    return form.invalid || JSON.stringify(form.getRawValue()) !== this.filled;
   });
 
   /** What cannot be saved and is about no single field, for a screen reader. A field says it itself. */
@@ -508,25 +496,24 @@ export class InvoiceReview {
   private readonly checked = signal('');
   protected readonly found = computed(() => (this.changed() ? '' : this.checked()));
 
-  protected readonly step = computed<NextStep | null>(() => {
-    const invoice = this.invoice();
-    if (!invoice) {
-      return null;
-    }
-    const step = nextStep(invoice.problems, this.changed());
-    // Approve is never off without a reason beside it.
-    return invoice.canApprove || step?.level === 'blocking'
-      ? step
-      : { text: 'This invoice cannot be approved', field: null, level: 'blocking' };
-  });
-  protected readonly blocked = computed(() => this.step()?.level === 'blocking');
-
   constructor() {
+    merge(this.changed$, this.news$)
+      .pipe(
+        filter(() => this.tab() === 'open'),
+        switchMap(() => this.queue.refresh(this.id())),
+        takeUntilDestroyed(),
+      )
+      .subscribe();
     inject(ActivatedRoute)
       .paramMap.pipe(
         map((params) => params.get('id')!),
-        tap(() => {
-          // There is a way back from the start. Which tab it leads to, the invoice says.
+        tap((id) => {
+          this.visit++;
+          this.id.set(id);
+          this.busy.set(false);
+          this.decidedHere.set(false);
+          // There is a way back from the start. Which tab it leads to, the first answer says.
+          this.tab.set(null);
           this.header.back.set('open');
           this.invoice.set(null);
           this.form.set(null);
@@ -536,6 +523,7 @@ export class InvoiceReview {
           this.otherRefusals.set([]);
           this.refused = [];
           this.dismissComplaint();
+          this.keepFocus();
         }),
         // A reload drops the answer that is still on its way.
         switchMap((id) =>
@@ -547,14 +535,24 @@ export class InvoiceReview {
         takeUntilDestroyed(),
       )
       .subscribe();
+    this.unsaved.watch(() => this.changed());
     this.destroyRef.onDestroy(() => {
       this.dismissComplaint();
       this.header.back.set(null);
+      this.unsaved.forget();
     });
   }
 
-  private tabOf(status: InvoiceStatus): { status?: InvoiceStatus } {
-    return status === 'approved' || status === 'rejected' ? { status } : {};
+  /** For the router, before it leaves this invoice. Also when the next one opens on the same page. */
+  mayLeave(): Observable<boolean> {
+    return this.unsaved.mayLeave();
+  }
+
+  /** Before the tab is closed or loaded again only the browser itself can ask. */
+  protected keepTab(event: Event): void {
+    if (this.changed()) {
+      event.preventDefault();
+    }
   }
 
   protected tryAgain(): void {
@@ -580,16 +578,20 @@ export class InvoiceReview {
       this.showRefusals(form);
       return;
     }
-    this.act(invoice, this.store.save(invoice.id, invoice.version, fieldsOf(form)), (saved) => {
-      if (this.isHere(invoice)) {
-        this.show(saved);
-        this.checked.set(findings(saved.problems));
-      }
-    });
+    this.act(
+      invoice,
+      this.store.save(invoice.id, invoice.version, fieldsOf(form)),
+      (saved, here) => {
+        if (here) {
+          this.show(saved);
+          this.checked.set(findings(saved.problems));
+        }
+      },
+    );
   }
 
   protected approve(invoice: InvoiceDetail): void {
-    if (this.locked() || this.blocked()) {
+    if (this.locked() || stepBefore(invoice, this.changed())?.level === 'blocking') {
       return;
     }
     if (invoice.needsDuplicateConfirmation) {
@@ -607,22 +609,29 @@ export class InvoiceReview {
         yes: 'Reject',
       },
       () =>
-        this.act(invoice, this.store.reject(invoice.id, invoice.version), () =>
-          this.leave(invoice, 'Invoice rejected.'),
+        this.act(invoice, this.store.reject(invoice.id, invoice.version), (rejected, here) =>
+          this.showDecision(rejected, here, 'Invoice rejected.'),
         ),
     );
   }
 
   protected retry(invoice: InvoiceDetail): void {
-    this.act(invoice, this.store.retry(invoice.id), ({ status }) => {
-      this.notify(status === 'failed' ? 'It still could not be read.' : 'Reading it again…');
-      this.reload(invoice);
+    this.act(invoice, this.store.retry(invoice.id), ({ status }, here) => {
+      this.notify(
+        this.about(
+          invoice,
+          status === 'failed' ? 'It still could not be read.' : 'Reading it again…',
+        ),
+      );
+      if (here) {
+        this.reload();
+      }
     });
   }
 
   protected enterByHand(invoice: InvoiceDetail): void {
-    this.act(invoice, this.store.enterByHand(invoice.id), (opened) => {
-      if (this.isHere(invoice)) {
+    this.act(invoice, this.store.enterByHand(invoice.id), (opened, here) => {
+      if (here) {
         this.show(opened);
       }
     });
@@ -642,16 +651,30 @@ export class InvoiceReview {
   }
 
   private sendApproval(invoice: InvoiceDetail, confirmDuplicate: boolean): void {
-    this.act(invoice, this.store.approve(invoice.id, invoice.version, confirmDuplicate), () =>
-      this.leave(invoice, 'Invoice approved.'),
+    this.act(
+      invoice,
+      this.store.approve(invoice.id, invoice.version, confirmDuplicate),
+      (approved, here) => this.showDecision(approved, here, 'Invoice approved.'),
     );
+  }
+
+  /** To the next invoice that waits, or to the list when there is none. */
+  protected goOn(): void {
+    const next = this.next();
+    void this.router.navigate(next ? ['/invoices', next.id] : ['/invoices']);
   }
 
   /** Loads the invoice, and goes on every few seconds for as long as it is being read. */
   private load(id: string): Observable<unknown> {
     return defer(() => this.store.get(id)).pipe(
       take(1),
-      tap((invoice) => this.show(invoice)),
+      tap((invoice) => {
+        const before = this.invoice()?.status;
+        this.show(invoice);
+        if (invoice.status !== before) {
+          this.news$.next();
+        }
+      }),
       catchError((error: StoreError) => {
         // An invoice that is already on the screen stays there.
         this.loadError.set(error.message);
@@ -672,10 +695,20 @@ export class InvoiceReview {
     const before = this.invoice()?.status;
     // The button with the focus goes away with the old state, so the focus moves on to the new one.
     const moveFocus = before && invoice.status !== before && card?.contains(focused);
+    const isNext = !before && this.visit > 1;
     const triedAgain = this.loadError() !== null && !!focused?.closest('.outdated');
 
     this.invoice.set(invoice);
-    this.header.back.set(this.decided() ? (invoice.status as 'approved' | 'rejected') : 'open');
+    if (this.tab() === null) {
+      // One of the side list may have been decided elsewhere just now. It still was opened as a waiting one.
+      const known = this.queue.items().some(({ id }) => id === invoice.id);
+      const { status } = invoice;
+      this.tab.set(!known && (status === 'approved' || status === 'rejected') ? status : 'open');
+      this.header.back.set(this.tab());
+    }
+    if (this.decided()) {
+      this.queue.decided(invoice);
+    }
     this.loadError.set(null);
     this.outdated.set(false);
     this.checked.set('');
@@ -685,7 +718,9 @@ export class InvoiceReview {
     this.filled = JSON.stringify(form?.getRawValue());
     this.form.set(form);
 
-    if (moveFocus) {
+    if (isNext) {
+      this.whenDrawn(() => this.startAtTop());
+    } else if (moveFocus) {
       this.focus(() => card?.querySelector<HTMLElement>('input') ?? card);
     } else if (triedAgain) {
       this.focus(() => card);
@@ -699,35 +734,50 @@ export class InvoiceReview {
     return this.decided() && hasValues(invoice) ? shownForm(invoice) : null;
   }
 
-  /** Runs one action at a time. */
-  private act<T>(invoice: InvoiceDetail, action: Observable<T>, done: (answer: T) => void): void {
+  /** Runs one action at a time. "here" is false once the person has gone on to something else. */
+  private act<T>(
+    invoice: InvoiceDetail,
+    action: Observable<T>,
+    done: (answer: T, here: boolean) => void,
+  ): void {
     if (this.locked()) {
       return;
     }
+    const visit = this.visit;
     this.busy.set(true);
     this.dismissComplaint();
     // Goes on when the page is left: whoever pressed the button wants it done.
     action.subscribe({
       next: (answer) => {
-        this.busy.set(false);
-        done(answer);
+        const here = this.isHere(visit);
+        this.settle(invoice, here);
+        done(answer, here);
         this.changed$.next();
       },
       error: (error: StoreError) => {
-        this.busy.set(false);
-        this.failed(invoice, error);
-        this.changed$.next();
+        const here = this.isHere(visit);
+        this.settle(invoice, here);
+        // Otherwise the store is on its way to the sign-in page, which says so itself.
+        if (error.kind !== 'signedOut') {
+          this.failed(invoice, error, here);
+          this.changed$.next();
+        }
       },
     });
   }
 
-  private failed(invoice: InvoiceDetail, error: StoreError): void {
-    if (error.kind === 'signedOut') {
-      // The store is on its way to the sign-in page, which says so itself.
-      return;
+  private settle(invoice: InvoiceDetail, here: boolean): void {
+    if (here) {
+      this.busy.set(false);
+    } else if (!this.destroyRef.destroyed && this.id() === invoice.id && !this.changed()) {
+      // The person has come back to it before the answer was here.
+      this.reload();
     }
-    if (!this.isHere(invoice)) {
-      this.complain(error.message);
+  }
+
+  private failed(invoice: InvoiceDetail, error: StoreError, here: boolean): void {
+    if (!here) {
+      this.complain(this.about(invoice, error.message));
       return;
     }
     switch (error.kind) {
@@ -744,9 +794,11 @@ export class InvoiceReview {
           canApprove: false,
         });
         this.checked.set(findings(error.problems ?? invoice.problems));
+        // About values that are not on the page any more: only what is saved can be approved.
+        this.otherRefusals.set([]);
         break;
       case 'conflict':
-        this.reload(invoice);
+        this.reload();
         break;
     }
     this.complain(error.message);
@@ -776,7 +828,7 @@ export class InvoiceReview {
       this.complain(correctMarked);
       this.focus(() => card()?.querySelector(':is(input, textarea).ng-invalid'));
     } else if (this.refusals()) {
-      this.complain(shownInRed);
+      this.complain(shownOnPage);
       const place =
         this.otherRefusals().length > 0 ? '.general' : 'app-review-lines app-problem-note';
       this.whenDrawn(() => card()?.querySelector(place)?.scrollIntoView({ block: 'center' }));
@@ -785,31 +837,65 @@ export class InvoiceReview {
     }
   }
 
-  private reload(invoice: InvoiceDetail): void {
-    if (this.isHere(invoice)) {
-      this.outdated.set(true);
-      this.reload$.next();
-    }
+  private reload(): void {
+    this.outdated.set(true);
+    this.reload$.next();
   }
 
-  /** After a decision: back to where the invoice was in the list. */
-  private leave(invoice: InvoiceDetail, message: string): void {
-    this.notify(message);
-    if (this.isHere(invoice)) {
-      // Nothing more can be done with it here.
-      this.outdated.set(true);
-      void this.router.navigate(['/invoices'], { queryParams: this.tabOf(invoice.status) });
+  /** The decided invoice stays on the screen, with the next one to go on to. */
+  private showDecision(invoice: InvoiceDetail, here: boolean, message: string): void {
+    this.queue.decided(invoice);
+    if (!here) {
+      this.notify(this.about(invoice, message));
+      return;
     }
+    this.show(invoice);
+    this.decidedHere.set(true);
+    this.checked.set(message);
+    this.focus(() => this.card()?.nativeElement.querySelector('app-review-done button'));
   }
 
-  /** False once the person has gone somewhere else: then nothing may load or navigate any more. */
-  private isHere(invoice: InvoiceDetail): boolean {
-    return !this.destroyRef.destroyed && this.invoice()?.id === invoice.id;
+  /** False once the person has opened another invoice or page: then nothing may change what is there. */
+  private isHere(visit: number): boolean {
+    return !this.destroyRef.destroyed && this.visit === visit;
+  }
+
+  /** With another invoice on the screen, the message says which one it is about. */
+  private about(invoice: InvoiceDetail, message: string): string {
+    return this.destroyRef.destroyed || this.id() === invoice.id
+      ? message
+      : `${invoice.supplierName ?? invoice.originalFileName}: ${message}`;
   }
 
   private askFirst(question: Parameters<typeof ask>[1], yes: () => void): void {
     if (!this.locked() && this.dialog.openDialogs.length === 0) {
-      ask(this.dialog, question).pipe(filter(Boolean)).subscribe(yes);
+      const visit = this.visit;
+      ask(this.dialog, question)
+        .pipe(filter((agreed) => agreed && this.isHere(visit)))
+        .subscribe(yes);
+    }
+  }
+
+  /** For the next invoice on the same page. */
+  private startAtTop(): void {
+    const card = this.card()?.nativeElement;
+    // The fields scroll on their own on a wide window, the whole page on a narrow one.
+    const values = card?.querySelector('.scroll');
+    if (values) {
+      values.scrollTop = 0;
+    }
+    document.documentElement.scrollTop = 0;
+    card?.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true });
+  }
+
+  /** The button that led to another invoice is gone, and the keyboard would start at the top of the page. */
+  private keepFocus(): void {
+    if (this.visit > 1) {
+      this.whenDrawn(() => {
+        if (document.activeElement === document.body) {
+          this.card()?.nativeElement.focus({ preventScroll: true });
+        }
+      });
     }
   }
 

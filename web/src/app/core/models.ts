@@ -58,6 +58,12 @@ export function worstLevel(problems: readonly Problem[]): ProblemLevel | null {
   return levels.find((level) => problems.some((problem) => problem.level === level)) ?? null;
 }
 
+/** The most serious problem, or null when there is nothing more than a note. */
+export function worstProblem(problems: readonly Problem[]): Problem | null {
+  const level = worstLevel(problems);
+  return level === 'note' ? null : (problems.find((problem) => problem.level === level) ?? null);
+}
+
 export interface InvoiceSummary {
   id: string;
   status: InvoiceStatus;

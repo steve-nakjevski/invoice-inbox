@@ -1,5 +1,5 @@
 import { BreakpointObserver } from '@angular/cdk/layout';
-import { Component } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
@@ -16,6 +16,7 @@ import { INVOICES_CHANGED } from '../../core/invoices-changed';
 import { InvoiceStore } from '../../core/invoice-store';
 import { InvoiceDetail, InvoiceSummary, InvoiceView, Problem, StoreError } from '../../core/models';
 import { PageHeader } from '../../core/page-header';
+import { Session } from '../../core/session';
 import { InvoiceReview } from './invoice-review';
 
 @Component({ template: 'The list' })
@@ -104,6 +105,7 @@ describe('InvoiceReview', () => {
           { path: 'sign-in', component: SignIn },
         ]),
         { provide: InvoiceStore, useValue: store },
+        { provide: Session, useValue: { email: signal('demo@example.com') } },
         { provide: BreakpointObserver, useValue: { observe: () => of({ matches: true }) } },
       ],
     });
@@ -625,13 +627,21 @@ describe('InvoiceReview', () => {
     expect(status()).toBe('');
   });
 
-  it('approve goes back to the list and shows "Invoice approved."', async () => {
+  /** What is on the page once the only invoice is decided. */
+  function expectDecided(how: 'approved' | 'rejected'): void {
+    expect(address()).toBe('/invoices/one');
+    expect(status()).toBe(`Invoice ${how}.`);
+    expect(texts('app-review-done h2')).toEqual([`Invoice ${how}`]);
+    expect(buttons()).toEqual(['Back to the list']);
+    expect(messages()).toEqual([]);
+  }
+
+  it('approve stays on the invoice and says "Invoice approved"', async () => {
     await open(anInvoice({ version: 4 }));
     await press('Approve');
 
     expect(store.approve).toHaveBeenCalledExactlyOnceWith('one', 4, false);
-    expect(address()).toBe('/invoices');
-    await message('Invoice approved.');
+    expectDecided('approved');
   });
 
   it('shows the problems returned by a "blocked" error and stays on the page', async () => {
@@ -655,7 +665,7 @@ describe('InvoiceReview', () => {
     await message('Fix the highlighted problems first.');
   });
 
-  it('reject asks first, then goes back with "Invoice rejected."', async () => {
+  it('reject asks first, then stays and says "Invoice rejected"', async () => {
     await open(anInvoice({ version: 3 }));
     await press('Reject');
     expect(text(dialog()!)).toContain('Reject this invoice?');
@@ -668,8 +678,7 @@ describe('InvoiceReview', () => {
     await press('Reject');
     await answer('Reject');
     expect(store.reject).toHaveBeenCalledExactlyOnceWith('one', 3);
-    expect(address()).toBe('/invoices');
-    await message('Invoice rejected.');
+    expectDecided('rejected');
   });
 
   it('asks "Approve a duplicate?" before approving a duplicate of an approved invoice, and calls nothing on "Cancel"', async () => {
@@ -690,14 +699,13 @@ describe('InvoiceReview', () => {
     expect(isDisabled('Approve')).toBe(false);
   });
 
-  it('"Approve anyway" calls approve(id, true) and goes back with "Invoice approved."', async () => {
+  it('"Approve anyway" calls approve(id, true) and says "Invoice approved"', async () => {
     await open(anInvoice({ needsDuplicateConfirmation: true, version: 5 }));
     await press('Approve');
     await answer('Approve anyway');
 
     expect(store.approve).toHaveBeenCalledExactlyOnceWith('one', 5, true);
-    expect(address()).toBe('/invoices');
-    await message('Invoice approved.');
+    expectDecided('approved');
   });
 
   it('opens the same dialog when the store throws needsConfirmation', async () => {
@@ -712,7 +720,7 @@ describe('InvoiceReview', () => {
     await answer('Approve anyway');
     expect(store.approve).toHaveBeenCalledTimes(2);
     expect(store.approve).toHaveBeenLastCalledWith('one', 1, true);
-    expect(address()).toBe('/invoices');
+    expectDecided('approved');
   });
 
   it('shows the "line amounts already include the tax" note under Tax, but not as a warning, and Approve stays enabled', async () => {
@@ -782,8 +790,8 @@ describe('InvoiceReview', () => {
     await answer('Reject');
 
     expect(store.reject).toHaveBeenCalledExactlyOnceWith('one', 6);
-    expect(address()).toBe('/invoices');
-    await message('Invoice rejected.');
+    expectDecided('rejected');
+    expect(page().textContent).toContain('No values were entered.');
   });
 
   it('turns a failed invoice into a form with "Type it in"', async () => {
@@ -802,7 +810,7 @@ describe('InvoiceReview', () => {
     await press('Reject');
     await answer('Reject');
     expect(store.reject).toHaveBeenCalledExactlyOnceWith('one', 2);
-    expect(address()).toBe('/invoices');
+    expectDecided('rejected');
   });
 
   it('reads a failed invoice again with "Retry" and shows how it goes', async () => {
@@ -1002,7 +1010,7 @@ describe('InvoiceReview', () => {
     expect(place()).not.toBeNull();
     expect(scrollIntoView.mock.contexts).toEqual([place()]);
     // No field is marked, so the message must not speak of one.
-    await message('Some values cannot be saved. The reason is shown in red.');
+    await message('Some values cannot be saved. The reason is shown on the page.');
 
     await press('Save and check');
     expect(status()).toBe('No problems found.');
@@ -1022,6 +1030,22 @@ describe('InvoiceReview', () => {
     await message('Some values cannot be saved. Correct the marked fields.');
   });
 
+  it('says out loud what stops the approval, and no longer what the store refused before', async () => {
+    await open(anInvoice());
+    store.save.mockReturnValueOnce(refuses({ somethingElse: 'This is not on the form.' }));
+    await type('Total', '7');
+    await press('Save and check');
+    expect(status()).toBe('This is not on the form.');
+
+    await type('Total', '1250.50');
+    store.approve.mockReturnValueOnce(
+      throwError(() => new StoreError('blocked', 'Fix the problems first.', [wrongTotal])),
+    );
+    await press('Approve');
+    expect(status()).toBe("Total doesn't add up.");
+    expect(general()).toEqual([]);
+  });
+
   it('says that there are too many lines before anything is sent', async () => {
     await open(anInvoice({ lines: Array(200).fill(paper) }));
     await press('Add line');
@@ -1032,7 +1056,7 @@ describe('InvoiceReview', () => {
     expect(scrollIntoView.mock.contexts).toEqual([
       page().querySelector('app-review-lines app-problem-note'),
     ]);
-    await message('Some values cannot be saved. The reason is shown in red.');
+    await message('Some values cannot be saved. The reason is shown on the page.');
   });
 
   it('shows nothing the store refused before on another invoice', async () => {
@@ -1123,7 +1147,7 @@ describe('InvoiceReview', () => {
 
     await press('Approve');
     expect(store.approve).toHaveBeenLastCalledWith('one', 2, false);
-    expect(address()).toBe('/invoices');
+    expect(status()).toBe('Invoice approved.');
   });
 
   it('does not reject what was changed elsewhere, and shows the latest version', async () => {
@@ -1297,16 +1321,14 @@ describe('InvoiceReview', () => {
     expect(messages()).toEqual(['Signing out did not work.']);
   });
 
-  it('shows "Invoice approved." on the list after an earlier complaint', async () => {
+  it('takes the complaint away once the approval works', async () => {
     await open(anInvoice());
     store.approve.mockReturnValueOnce(fails());
     await press('Approve');
     await message('That did not work. Please try again.');
 
     await press('Approve');
-    await settled();
-    expect(address()).toBe('/invoices');
-    expect(messages()).toEqual(['Invoice approved.']);
+    expectDecided('approved');
   });
 
   it('keeps the message about a conflict when the latest version arrives', async () => {
@@ -1428,7 +1450,7 @@ describe('InvoiceReview', () => {
     const header = TestBed.inject(PageHeader);
     await open(invoice);
     expect(header.back()).toBe(view);
-    expect(page().querySelector('a[href^="/invoices"]')).toBeNull();
+    expect(page().querySelector('a:is([href="/invoices"], [href^="/invoices?"])')).toBeNull();
 
     await harness.navigateByUrl('/invoices');
     expect(header.back()).toBeNull();

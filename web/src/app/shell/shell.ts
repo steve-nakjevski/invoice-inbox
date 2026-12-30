@@ -2,11 +2,13 @@ import { afterNextRender, Component, inject, Injector, signal } from '@angular/c
 import { MatButton } from '@angular/material/button';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { Router, RouterLink, RouterOutlet } from '@angular/router';
+import { firstValueFrom } from 'rxjs';
 import { InvoiceStore } from '../core/invoice-store';
 import { InvoiceUpload } from '../core/invoice-upload';
 import { INVOICES_CHANGED } from '../core/invoices-changed';
 import { PageHeader } from '../core/page-header';
 import { Session } from '../core/session';
+import { UnsavedChanges } from '../core/unsaved-changes';
 import { Icon } from '../ui/icon';
 
 @Component({
@@ -254,6 +256,7 @@ export class Shell {
   protected readonly uploads = inject(InvoiceUpload);
   protected readonly back = inject(PageHeader).back;
   private readonly changed$ = inject(INVOICES_CHANGED);
+  private readonly unsaved = inject(UnsavedChanges);
   private readonly router = inject(Router);
   private readonly snackBar = inject(MatSnackBar);
   private readonly injector = inject(Injector);
@@ -300,6 +303,11 @@ export class Shell {
   }
 
   protected async resetDemo(): Promise<void> {
+    if (!(await firstValueFrom(this.unsaved.mayLeave()))) {
+      return;
+    }
+    // Agreed: the page is not to ask again on the way out.
+    this.unsaved.forget();
     this.store.reset();
     await this.router.navigateByUrl('/invoices');
     // The list may have been open already.
@@ -310,6 +318,9 @@ export class Shell {
   }
 
   protected async signOut(): Promise<void> {
+    if (!(await firstValueFrom(this.unsaved.mayLeave()))) {
+      return;
+    }
     try {
       await this.session.signOut();
     } catch {

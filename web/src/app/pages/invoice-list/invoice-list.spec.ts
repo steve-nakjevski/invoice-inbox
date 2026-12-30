@@ -10,6 +10,7 @@ import {
   FakeInvoiceStore,
 } from '../../../testing/fake-invoice-store';
 import { InvoiceStore } from '../../core/invoice-store';
+import { INVOICES_CHANGED } from '../../core/invoices-changed';
 import {
   InvoiceDetail,
   InvoiceList as Answer,
@@ -18,6 +19,7 @@ import {
   ProblemLevel,
   StoreError,
 } from '../../core/models';
+import { ReviewQueue } from '../../core/review-queue';
 import { InvoiceList } from './invoice-list';
 
 @Component({ template: 'The review screen' })
@@ -110,6 +112,29 @@ describe('InvoiceList', () => {
       expect(document.querySelector('mat-snack-bar-container')?.textContent).toContain(expected),
     );
   }
+
+  it('hands its order to the review, which only the open invoices have', async () => {
+    const queue = TestBed.inject(ReviewQueue);
+    const ids = () => queue.items().map(({ id }) => id);
+    await open(
+      '/invoices',
+      anInvoice({ id: 'b' }),
+      aFailedInvoice({ id: 'failed' }),
+      anInvoice({ id: 'a' }),
+      anInvoice({ id: 'old', status: 'approved' }),
+    );
+    expect(ids()).toEqual(['b', 'a']);
+
+    // Whoever comes back to the list sees the newest order, and goes on in that one.
+    store.invoices.reverse();
+    TestBed.inject(INVOICES_CHANGED).next();
+    await settled();
+    expect(ids()).toEqual(['a', 'b']);
+
+    await harness.navigateByUrl('/invoices?status=approved');
+    await settled();
+    expect(ids()).toEqual([]);
+  });
 
   describe('the summary', () => {
     const clean = (count: number) =>

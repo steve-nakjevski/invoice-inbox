@@ -38,6 +38,7 @@ import {
   StoreError,
   worstLevel,
 } from '../../core/models';
+import { ReviewQueue } from '../../core/review-queue';
 import { Icon } from '../../ui/icon';
 import { LoadingRows } from '../../ui/loading-rows';
 import { InvoiceRow } from './invoice-row';
@@ -348,6 +349,7 @@ interface Part {
 export class InvoiceList {
   private readonly store = inject(InvoiceStore);
   private readonly uploads = inject(InvoiceUpload);
+  private readonly queue = inject(ReviewQueue);
   private readonly snackBar = inject(MatSnackBar);
   private readonly destroyRef = inject(DestroyRef);
   private readonly injector = inject(Injector);
@@ -507,11 +509,13 @@ export class InvoiceList {
   private load(view: InvoiceView): Observable<unknown> {
     return defer(() => this.store.list(view)).pipe(
       take(1),
-      tap(({ items, counts, waiting }) => {
+      tap((answer) => {
+        const { items, counts, waiting } = answer;
         this.keepFocus();
         this.invoices.set(items);
         this.overview.set({ counts, waiting });
         this.loadFailed.set(false);
+        this.queue.start(view === 'open' ? answer : null);
       }),
       catchError(() => {
         // A list that is already on the screen stays there.

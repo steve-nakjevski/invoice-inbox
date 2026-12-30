@@ -9,7 +9,10 @@ import { InvoiceStore } from '../core/invoice-store';
   selector: 'app-pdf-pane',
   template: `
     @if (wide()?.matches) {
-      <iframe title="Invoice PDF" [src]="framed()"></iframe>
+      <!-- A new frame for each PDF: another address in the same one would be a step for the browser's Back. -->
+      @for (address of [framed()]; track address) {
+        <iframe title="Invoice PDF" [src]="address"></iframe>
+      }
     }
   `,
   styles: `

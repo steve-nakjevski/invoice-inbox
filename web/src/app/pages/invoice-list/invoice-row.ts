@@ -1,7 +1,7 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { InvoiceSummary, worstLevel } from '../../core/models';
+import { InvoiceSummary, worstProblem } from '../../core/models';
 import { Icon } from '../../ui/icon';
 import { StatusChip } from '../../ui/status-chip';
 
@@ -256,10 +256,7 @@ export class InvoiceRow {
   /** The most serious problem, or null when there is nothing more than a note. */
   protected readonly problem = computed(() => {
     const { status, problems } = this.invoice();
-    const level = worstLevel(problems);
-    return status === 'needsReview' && level !== 'note'
-      ? (problems.find((problem) => problem.level === level) ?? null)
-      : null;
+    return status === 'needsReview' ? worstProblem(problems) : null;
   });
 
   protected readonly further = computed(

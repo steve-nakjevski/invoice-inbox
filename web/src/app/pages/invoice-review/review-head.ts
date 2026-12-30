@@ -11,8 +11,11 @@ import { StatusChip } from '../../ui/status-chip';
   imports: [DatePipe, Icon, StatusChip],
   template: `
     @let shown = invoice();
-    <app-status-chip [status]="shown.status" />
-    <h1>{{ shown.supplierName ?? shown.originalFileName }}</h1>
+    <div>
+      <span class="place">{{ place() }}</span>
+      <app-status-chip [status]="shown.status" />
+    </div>
+    <h1 tabindex="-1">{{ shown.supplierName ?? shown.originalFileName }}</h1>
     <p>
       <span
         >Received {{ shown.createdAt | date: dateFormat() }} by {{ shown.source
@@ -29,10 +32,23 @@ import { StatusChip } from '../../ui/status-chip';
       display: block;
     }
 
-    app-status-chip {
-      display: block;
-      width: fit-content;
-      margin-left: auto;
+    div {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .place {
+      color: var(--muted);
+      font-size: 13.5px;
+      font-weight: 550;
+    }
+
+    h1:focus-visible {
+      border-radius: 4px;
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
     }
 
     h1 {
@@ -78,6 +94,8 @@ export class ReviewHead {
   private readonly store = inject(InvoiceStore);
 
   readonly invoice = input.required<InvoiceDetail>();
+  /** Where it stands among the waiting ones, or how many are left. Empty when that says nothing. */
+  readonly place = input('');
 
   protected readonly address = computed(() => this.store.fileUrl(this.invoice().id));
   /** The year only when it is not this one. */

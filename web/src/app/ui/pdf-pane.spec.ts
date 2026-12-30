@@ -28,5 +28,14 @@ describe('PdfPane', () => {
     expect(pane.querySelector('iframe')!.getAttribute('src')).toBe(
       '/files/one#toolbar=0&navpanes=0&view=FitH',
     );
+
+    // Another PDF gets a frame of its own: a new address in the old one would be a step for the browser's Back.
+    const frame = pane.querySelector('iframe')!;
+    fixture.componentRef.setInput('invoiceId', 'two');
+    await fixture.whenStable();
+    expect(frame.isConnected).toBe(false);
+    expect(frame.getAttribute('src')).toContain('/files/one#');
+    expect(pane.querySelectorAll('iframe')).toHaveLength(1);
+    expect(pane.querySelector('iframe')!.getAttribute('src')).toContain('/files/two#');
   });
 });
