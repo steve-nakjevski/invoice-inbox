@@ -124,18 +124,17 @@ const columns = ['supplier', 'number', 'date', 'total', 'received', 'source'];
           <button
             matButton="outlined"
             type="button"
-            [disabled]="!counts()?.approved"
+            [disabledInteractive]="exporting()"
+            [disabled]="exporting() || !counts()?.approved"
             (click)="exportCsv()"
           >
-            Export approved (CSV)
+            {{ exporting() ? 'Preparing…' : 'Export approved (CSV)' }}
           </button>
         }
       </div>
 
       <mat-tab-nav-panel #panel>
-        <p class="status" role="status">
-          {{ invoices() || loadFailed() ? '' : 'Loading invoices…' }}
-        </p>
+        <p class="status" role="status">{{ progress() }}</p>
         @if (invoices(); as invoices) {
           @if (invoices.length > 0) {
             <table
@@ -649,7 +648,15 @@ export class InvoiceList {
   protected readonly adding = signal(false);
   /** The ids of the invoices with an action that is still running. */
   protected readonly busy = signal<ReadonlySet<string>>(new Set());
-  private exporting = false;
+  protected readonly exporting = signal(false);
+
+  /** What is going on, for a screen reader. */
+  protected readonly progress = computed(() => {
+    if (!this.invoices() && !this.loadFailed()) {
+      return 'Loading invoices…';
+    }
+    return this.exporting() ? 'Preparing…' : '';
+  });
 
   constructor() {
     this.status$
@@ -698,14 +705,14 @@ export class InvoiceList {
   }
 
   protected exportCsv(): void {
-    if (this.exporting) {
+    if (this.exporting()) {
       return;
     }
-    this.exporting = true;
+    this.exporting.set(true);
     this.store
       .exportCsv()
       .pipe(
-        finalize(() => (this.exporting = false)),
+        finalize(() => this.exporting.set(false)),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({ error: (error: StoreError) => this.complain(error) });

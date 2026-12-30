@@ -1,7 +1,7 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { DOCUMENT, inject, Injectable } from '@angular/core';
 import { Router } from '@angular/router';
-import { catchError, map, Observable, throwError } from 'rxjs';
+import { catchError, map, Observable, throwError, timeout } from 'rxjs';
 import { InvoiceStore } from './invoice-store';
 import {
   InvoiceDetail,
@@ -16,6 +16,8 @@ import { Session } from './session';
 
 const invoices = '/api/invoices';
 const didNotWork = 'That did not work. Please try again.';
+/** After this an export stops waiting to hear whether the person is still signed in. */
+const sessionCheckTimeoutMs = 15_000;
 
 /** What an error answer of the API can hold. A web server in between can answer with anything. */
 interface ErrorBody {
@@ -104,7 +106,8 @@ export class HttpInvoiceStore extends InvoiceStore {
 
   override exportCsv(): Observable<void> {
     // The download itself cannot tell the app about an ended session, so another request asks first.
-    return this.translated(this.http.get('/api/auth/me')).pipe(map(() => this.download()));
+    const check = this.http.get('/api/auth/me').pipe(timeout(sessionCheckTimeoutMs));
+    return this.translated(check).pipe(map(() => this.download()));
   }
 
   override reset(): void {
