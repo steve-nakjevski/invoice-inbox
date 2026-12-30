@@ -2,7 +2,7 @@
 
 Invoices arrive, AI reads them, you check and approve.
 
-![The review page: on the left the PDF of an invoice, on the right the values that were read. The total does not match subtotal plus tax, so it is marked in red and the Approve button is greyed out.](docs/screenshot.png)
+![The review page: on the left the waiting invoices, in the middle the PDF of one of them, on the right the values that were read. The total does not match subtotal plus tax, so a red box shows the difference and the Approve button is greyed out.](docs/screenshot.png)
 
 **[Try the demo](https://steve-nakjevski.github.io/invoice-inbox/)**: no account, nothing to install.
 
@@ -11,7 +11,7 @@ The demo runs only in your browser, with made-up invoices. Nothing is sent anywh
 ## What it shows
 
 - Invoices come in by email or by upload. AI (the Claude API) reads the supplier, the dates, the amounts and the lines.
-- You see the PDF next to the values, correct what is wrong, and approve or reject.
+- You see the PDF next to the values, correct what is wrong, and approve or reject. Then you go on to the next invoice.
 - A bad invoice is stopped: while a value such as the invoice number is missing, or subtotal plus tax is not the total, it cannot be approved.
 - You are warned about a new supplier, line prices that already include tax, and a line where quantity × unit price is not the amount. A second invoice from the same supplier with the same number as an approved one needs a second confirmation.
 - An invoice that could not be read is not lost: the PDF stays, and you can try again or type the values in. Approved invoices go into a CSV file for your spreadsheet.
@@ -37,7 +37,7 @@ Every rule is in the API: n8n only receives and reads. The web app is built with
 Good to know:
 
 - "Approved at" in the CSV file is in UTC, not in your local time.
-- There is no limit on how many invoices are stored. Each tab of the list shows the newest 200; the CSV file has all approved ones.
+- There is no limit on how many invoices are stored. The list shows up to 200 waiting invoices, those with problems first, up to 200 that are not read yet, the newest 200 approved ones and the newest 200 rejected ones; the CSV file has all approved ones.
 
 ## Run it yourself
 
@@ -57,7 +57,7 @@ You need [Docker Desktop](https://docs.docker.com/get-started/get-docker/). On L
 
    Two more things are optional:
 
-   - `ANTHROPIC_API_KEY`: your key for the Claude API. With it, AI reads the invoices, and each one costs a little. Without it every invoice ends under "Failed", and you can type it in by hand.
+   - `ANTHROPIC_API_KEY`: your key for the Claude API. With it, AI reads the invoices, and each one costs a little. Without it no invoice can be read, but you can type the values in by hand.
    - The four `IMAP_` values: a mailbox that receives invoices. Use one made only for this. Without it, invoices arrive by upload only.
 
 3. Start the app. The first time takes several minutes:

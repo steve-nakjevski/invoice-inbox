@@ -30,7 +30,7 @@ In the `web` folder, run the tests:
 npx ng test --watch=false
 ```
 
-The walk-through opens the demo in a real browser, corrects an invoice and approves it. In the `web` folder, install the browser once:
+The walk-through opens the demo in a real browser, corrects an invoice, approves it and goes on to the next one. In the `web` folder, install the browser once:
 
 ```
 npx playwright install chromium

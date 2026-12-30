@@ -12,17 +12,17 @@
 
 ```
 You upload a PDF -> the app stores it and sends it to n8n -> AI reads it
--> n8n sends the values back -> the app checks them -> "Needs review"
+-> n8n sends the values back -> the app checks them -> you review them
 ```
 
 **Invoice mailbox** (`workflows/invoice-mailbox.json`)
 
 ```
 A mail arrives -> n8n takes the first PDF in it and sends it to the app -> the app stores it -> AI reads it
--> n8n sends the values back -> the app checks them -> "Needs review"
+-> n8n sends the values back -> the app checks them -> you review them
 ```
 
-If the reading fails, the invoice ends under "Failed". There you can try again or type the values in.
+If the reading fails, the invoice is in the list under "Not read yet", with the mark "Failed". Open it to try again or to type the values in.
 
 ## The n8n that comes with the app
 
@@ -179,7 +179,7 @@ The names of the buttons are those of n8n 3.7.6. Create the credentials first an
 
 ### 7. Try it
 
-Open `http://localhost:8080` and upload `bramblewood-1041.pdf` from `web/public/demo/invoices`. After a few seconds it is under "Needs review".
+Open `http://localhost:8080` and upload `bramblewood-1041.pdf` from `web/public/demo/invoices`. After a few seconds the list shows its supplier and its total.
 
 ### When it does not work
 
@@ -194,7 +194,7 @@ After you change a value in `.env`, run `docker compose up -d db api web` in the
 | The same message, at once. The log says `status 404`. | The upload workflow is not published, or the path at the end of `N8N_WEBHOOK_URL` is wrong. | Publish it (step 6). Check that the address ends with `/webhook/invoice-upload` (step 2). |
 | The same message, at once. The log says `status 403`. n8n shows no run. | The keys differ. | Set the value of `Reader key` in n8n to `READER_SHARED_KEY` from `.env`. |
 | The invoice fails with "The AI service could not be reached or returned an error." | The AI key or the model name is wrong, or the AI service is not available. | The log of the app has the reason, in a line with "reported a problem". |
-| The invoice stays under "Processing". In n8n the run failed at "Send answer" or "Report failure". | n8n cannot reach the app, or that node has the wrong credential. | Check `APP_URL_FOR_N8N` (step 2), the first test in step 5, and the credentials (step 6). After 5 minutes you can choose "Retry". |
+| The invoice keeps the mark "Processing". In n8n the run failed at "Send answer" or "Report failure". | n8n cannot reach the app, or that node has the wrong credential. | Check `APP_URL_FOR_N8N` (step 2), the first test in step 5, and the credentials (step 6). After 5 minutes you can choose "Retry" on its page. |
 | A mail gives no invoice. In n8n the run failed at "Not registered". | The app refused the PDF, or n8n could not reach the app. | Open the failed run; it says why. "Authorization failed" means a wrong `Reader key`. For a connection error check `apiBaseUrl` in "Config" (step 6). To try the mail again, mark it as unread in the mailbox, then unpublish the workflow (arrow next to "Published") and publish it again. |
 | A mail gives no invoice, and n8n shows no run. | The mailbox workflow is not published, or n8n cannot open the mailbox. Then "Publish" has a red dot. | Check the credential `Invoice mailbox`, then publish again. |
 
