@@ -61,7 +61,7 @@ describe('InvoiceUpload', () => {
   it('says so when the invoice could not be read', async () => {
     uploads.upload(pdf);
     answer.next(aFailedInvoice());
-    await message('Invoice received, but it could not be read. You find it under Failed.');
+    await message('Invoice received, but it could not be read. You find it under Not read yet.');
   });
 
   it('takes one at a time', () => {

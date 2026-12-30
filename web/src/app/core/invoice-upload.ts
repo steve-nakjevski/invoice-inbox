@@ -35,7 +35,7 @@ export class InvoiceUpload {
         next: ({ status }) => {
           this.snackBar.open(
             status === 'failed'
-              ? 'Invoice received, but it could not be read. You find it under Failed.'
+              ? 'Invoice received, but it could not be read. You find it under Not read yet.'
               : 'Invoice received. Reading it now…',
             undefined,
             { duration: 5_000 },

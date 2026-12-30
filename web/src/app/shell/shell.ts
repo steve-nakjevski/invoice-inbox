@@ -274,7 +274,7 @@ export class Shell {
     afterNextRender({ read: moveLostFocus }, { injector: this.injector });
   }
 
-  /** The browser would open a file dropped beside the upload box, and what was typed would be lost. */
+  /** The browser would open a file that no page takes, and what was typed would be lost. */
   protected keepPage(event: DragEvent): void {
     // Whoever takes the file has already said so.
     if (!event.defaultPrevented && event.dataTransfer?.types.includes('Files')) {

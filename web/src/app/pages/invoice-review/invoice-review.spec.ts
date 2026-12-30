@@ -496,7 +496,7 @@ describe('InvoiceReview', () => {
     await answer('Reject');
 
     expect(store.reject).toHaveBeenCalledExactlyOnceWith('one', 6);
-    expect(address()).toBe('/invoices?status=failed');
+    expect(address()).toBe('/invoices');
     await message('Invoice rejected.');
   });
 

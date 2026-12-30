@@ -565,8 +565,8 @@ export class InvoiceReview {
     });
   }
 
-  protected tabOf(status?: InvoiceStatus): { status?: InvoiceStatus } {
-    return !status || status === 'needsReview' ? {} : { status };
+  private tabOf(status: InvoiceStatus): { status?: InvoiceStatus } {
+    return status === 'approved' || status === 'rejected' ? { status } : {};
   }
 
   protected tryAgain(): void {

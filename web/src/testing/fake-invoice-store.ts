@@ -180,18 +180,19 @@ export class FakeInvoiceStore implements InvoiceStore {
 
   private waiting(): Waiting {
     const waiting = this.invoices.filter((invoice) => invoice.status === 'needsReview');
-    const totals = new Map<string, number>();
+    // In cents: 0.1 and 0.2 make 0.3.
+    const cents = new Map<string, number>();
     for (const { currency, total } of waiting) {
       if (currency !== null && total !== null) {
-        totals.set(currency, (totals.get(currency) ?? 0) + total);
+        cents.set(currency, (cents.get(currency) ?? 0) + Math.round(total * 100));
       }
     }
     return {
       withProblems: waiting.filter(({ problems }) => problems.some(({ level }) => level !== 'note'))
         .length,
-      totals: [...totals.keys()]
+      totals: [...cents.keys()]
         .sort()
-        .map((currency) => ({ currency, total: totals.get(currency)! })),
+        .map((currency) => ({ currency, total: cents.get(currency)! / 100 })),
       firstId: waiting[0]?.id ?? null,
     };
   }
