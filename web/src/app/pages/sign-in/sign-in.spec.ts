@@ -62,6 +62,31 @@ describe('SignIn', () => {
     expect(message()).toBe('Email or password is not right.');
   });
 
+  it('takes that back when it turns out that the person signed out on purpose', async () => {
+    expired.set(true);
+    await open();
+    expect(message()).toBe('You are signed out. Sign in again.');
+
+    expired.set(false);
+    await fixture.whenStable();
+    expect(message()).toBe('');
+
+    button().click();
+    await fixture.whenStable();
+    expect(message()).toBe('Enter your email and password.');
+  });
+
+  it('keeps the message of the form when the session changes later', async () => {
+    expired.set(true);
+    await open();
+    signIn.mockResolvedValue('wrong');
+    await submit();
+
+    expired.set(false);
+    await fixture.whenStable();
+    expect(message()).toBe('Email or password is not right.');
+  });
+
   it('says what is missing and goes to that field', async () => {
     button().click();
     await fixture.whenStable();

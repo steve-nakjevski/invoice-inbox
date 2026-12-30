@@ -1,4 +1,12 @@
-import { afterNextRender, Component, ElementRef, inject, Injector, signal } from '@angular/core';
+import {
+  afterNextRender,
+  Component,
+  ElementRef,
+  inject,
+  Injector,
+  linkedSignal,
+  signal,
+} from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
 import { MatCard, MatCardContent } from '@angular/material/card';
@@ -106,7 +114,16 @@ export class SignIn {
     password: ['', Validators.required],
   });
   protected readonly running = signal(false);
-  protected readonly message = signal(this.session.expired() ? signedOut : '');
+  /** Says that the session has ended for as long as that is so. What the form says itself stays. */
+  protected readonly message = linkedSignal<boolean, string>({
+    source: this.session.expired,
+    computation: (expired, previous) => {
+      if (expired) {
+        return signedOut;
+      }
+      return previous && previous.value !== signedOut ? previous.value : '';
+    },
+  });
 
   constructor() {
     this.focus('input');
