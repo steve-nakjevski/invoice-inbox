@@ -176,11 +176,6 @@ body {
   }
 }
 
-/* The space at the sides of an input. There is no setting for it. */
-app-review-field .mat-mdc-text-field-wrapper.mdc-text-field {
-  padding: 0 10px;
-}
-
 /* START: only for the list and the review page as they are today. Goes away together with them. */
 html {
   --yellow-paper: var(--label);

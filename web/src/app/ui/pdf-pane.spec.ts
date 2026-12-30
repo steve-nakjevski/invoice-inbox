@@ -6,7 +6,7 @@ import { InvoiceStore } from '../core/invoice-store';
 import { PdfPane } from './pdf-pane';
 
 describe('PdfPane', () => {
-  it('has the PDF in the page only when the window is wide enough, and the link always', async () => {
+  it('has the PDF in the page only when the window is wide enough, without the bar of the viewer', async () => {
     const wide = new BehaviorSubject({ matches: false });
     const observe = vi.fn(() => wide);
     TestBed.configureTestingModule({
@@ -22,11 +22,11 @@ describe('PdfPane', () => {
 
     expect(observe).toHaveBeenCalledExactlyOnceWith('(min-width: 1200px)');
     expect(pane.querySelector('iframe')).toBeNull();
-    expect(pane.querySelector('a')!.textContent.trim()).toBe('Open PDF in new tab');
 
     wide.next({ matches: true });
     await fixture.whenStable();
-    expect(pane.querySelector('iframe')!.getAttribute('src')).toMatch(/^\/files\/one#/);
-    expect(pane.querySelector('a')!.getAttribute('href')).toBe('/files/one');
+    expect(pane.querySelector('iframe')!.getAttribute('src')).toBe(
+      '/files/one#toolbar=0&navpanes=0&view=FitH',
+    );
   });
 });

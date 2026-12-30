@@ -1,4 +1,3 @@
-import { DatePipe } from '@angular/common';
 import {
   afterNextRender,
   Component,
@@ -11,12 +10,11 @@ import {
   viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
-import { AbstractControl, FormControl } from '@angular/forms';
+import { AbstractControl, FormArray, FormControl } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatProgressSpinner } from '@angular/material/progress-spinner';
 import { MatSnackBar, MatSnackBarRef } from '@angular/material/snack-bar';
-import { MatTooltip } from '@angular/material/tooltip';
 import { ActivatedRoute, Router } from '@angular/router';
 import {
   catchError,
@@ -38,10 +36,9 @@ import { INVOICES_CHANGED } from '../../core/invoices-changed';
 import { InvoiceDetail, InvoiceStatus, StoreError } from '../../core/models';
 import { PageHeader } from '../../core/page-header';
 import { ask } from '../../ui/confirm-dialog';
+import { Icon } from '../../ui/icon';
 import { PdfPane } from '../../ui/pdf-pane';
-import { ProblemList } from '../../ui/problem-list';
-import { Note } from '../../ui/problem-note';
-import { StatusChip } from '../../ui/status-chip';
+import { Note, ProblemNote } from '../../ui/problem-note';
 import {
   controlAt,
   fieldsOf,
@@ -53,7 +50,9 @@ import {
   refuse,
   shownForm,
 } from './invoice-form';
+import { findings, NextStep, nextStep, NextStepButton } from './next-step';
 import { ReviewForm } from './review-form';
+import { ReviewHead } from './review-head';
 
 const pollEveryMs = 3_000;
 const noticeMs = 5_000;
@@ -65,63 +64,98 @@ const notTheLatest = 'The latest version of this invoice could not be loaded.';
 @Component({
   selector: 'app-invoice-review',
   imports: [
-    DatePipe,
+    Icon,
     MatButton,
     MatProgressSpinner,
-    MatTooltip,
+    NextStepButton,
     PdfPane,
-    ProblemList,
+    ProblemNote,
     ReviewForm,
-    StatusChip,
+    ReviewHead,
   ],
   template: `
-    <p class="status" role="status">{{ progress() }}</p>
-    <header #top tabindex="-1">
+    <p class="status" role="status">{{ progress() || found() }}</p>
+    @if (invoice() && loadError()) {
+      <div class="outdated" role="alert">
+        <span>{{ notTheLatest }}</span>
+        <button matButton type="button" (click)="tryAgain()">Try again</button>
+      </div>
+    }
+    <div class="panes" [class.alone]="!invoice()">
       @if (invoice(); as invoice) {
-        <div class="title">
-          <h1>{{ invoice.supplierName ?? invoice.originalFileName }}</h1>
-          <app-status-chip [status]="invoice.status" />
-        </div>
-        <p>
-          @if (invoice.supplierName !== null) {
-            <span>{{ invoice.originalFileName }}</span>
-          }
-          <span>Received {{ invoice.createdAt | date: 'd MMM yyyy' }}</span>
-          <span>{{ invoice.source === 'email' ? 'Email' : 'Upload' }}</span>
-          @if (invoice.enteredByHand) {
-            <span>This invoice was typed in by hand.</span>
-          }
-        </p>
-      }
-    </header>
-
-    @if (invoice(); as invoice) {
-      @if (loadError()) {
-        <div class="outdated" role="alert">
-          <span>{{ notTheLatest }}</span>
-          <button matButton type="button" (click)="tryAgain()">Try again</button>
-        </div>
-      }
-      <div class="panes">
         <app-pdf-pane [invoiceId]="invoice.id" />
+      }
 
-        <section #card tabindex="-1" aria-label="Invoice values">
-          @if (form(); as form) {
-            <div class="scroll">
-              @if (!decided()) {
-                <app-problem-list
-                  [problems]="allProblems()"
-                  [ready]="invoice.canApprove"
-                  [unsaved]="changed()"
-                />
+      <section #card tabindex="-1" aria-label="Invoice values">
+        @if (invoice(); as invoice) {
+          <div class="scroll">
+            <app-review-head [invoice]="invoice" />
+            @if (form(); as form) {
+              @if (general().length > 0) {
+                <div class="general">
+                  @for (note of general(); track $index) {
+                    <app-problem-note [note]="note" />
+                  }
+                </div>
               }
               <app-review-form
                 [form]="form"
                 [problems]="problems()"
+                [changed]="changed()"
                 [decided]="decided()"
                 [locked]="decided() || locked()"
               />
-            </div>
+            } @else {
+              <div class="state">
+                @if (invoice.status === 'processing') {
+                  <mat-progress-spinner mode="indeterminate" diameter="36" aria-hidden="true" />
+                  <h2>Reading it now…</h2>
+                  <p>The values show up here as soon as they are read.</p>
+                } @else if (invoice.status === 'failed') {
+                  <app-icon name="blocking" [size]="36" />
+                  <h2>This invoice could not be read.</h2>
+                  <p>{{ invoice.failureReason }}</p>
+                } @else {
+                  <h2>No values were entered.</h2>
+                }
+                <div class="actions">
+                  @if (invoice.canRetry) {
+                    <button
+                      matButton="filled"
+                      type="button"
+                      disabledInteractive
+                      [disabled]="locked()"
+                      (click)="retry(invoice)"
+                    >
+                      Retry
+                    </button>
+                  }
+                  @if (invoice.status === 'failed') {
+                    <button
+                      matButton="outlined"
+                      type="button"
+                      disabledInteractive
+                      [disabled]="locked()"
+                      (click)="enterByHand(invoice)"
+                    >
+                      Type it in
+                    </button>
+                    <button
+                      matButton
+                      type="button"
+                      class="reject"
+                      disabledInteractive
+                      [disabled]="locked()"
+                      (click)="reject(invoice)"
+                    >
+                      Reject
+                    </button>
+                  }
+                </div>
+              </div>
+            }
+          </div>
+          @if (form(); as form) {
             @if (!decided()) {
               <footer>
                 <button
@@ -135,150 +169,61 @@ const notTheLatest = 'The latest version of this invoice could not be loaded.';
                   Reject
                 </button>
                 <button
+                  #saveButton
                   matButton="outlined"
                   type="button"
+                  class="save"
                   disabledInteractive
                   [disabled]="locked() || !changed()"
                   (click)="save(invoice, form)"
                 >
                   Save and check
                 </button>
-                <button
-                  matButton="filled"
-                  type="button"
-                  disabledInteractive
-                  matTooltipPosition="above"
-                  [disabled]="locked() || !!notYet()"
-                  [matTooltip]="notYet()"
-                  (click)="approve(invoice)"
-                >
-                  Approve
-                </button>
-              </footer>
-            }
-          } @else {
-            <div class="state">
-              @if (invoice.status === 'processing') {
-                <mat-progress-spinner mode="indeterminate" diameter="36" aria-hidden="true" />
-                <h2>Reading it now…</h2>
-                <p>The values show up here as soon as they are read.</p>
-              } @else if (invoice.status === 'failed') {
-                <svg class="error" viewBox="0 0 24 24" width="40" height="40" aria-hidden="true">
-                  <circle cx="12" cy="12" r="9" />
-                  <path d="M12 7.5v5.5m0 3.2v.1" />
-                </svg>
-                <h2>This invoice could not be read.</h2>
-                <p>{{ invoice.failureReason }}</p>
-              } @else {
-                <h2>No values were entered.</h2>
-              }
-              <div class="actions">
-                @if (invoice.canRetry) {
+                <div class="decide">
+                  @if (step(); as step) {
+                    <app-next-step
+                      [step]="step"
+                      [within]="card"
+                      [otherwise]="changed() ? saveButton : card"
+                    />
+                  }
                   <button
                     matButton="filled"
                     type="button"
                     disabledInteractive
-                    [disabled]="locked()"
-                    (click)="retry(invoice)"
+                    [disabled]="locked() || blocked()"
+                    [attr.aria-describedby]="step() ? 'next-step' : null"
+                    (click)="approve(invoice)"
                   >
-                    Retry
+                    Approve
                   </button>
-                }
-                @if (invoice.status === 'failed') {
-                  <button
-                    matButton="outlined"
-                    type="button"
-                    disabledInteractive
-                    [disabled]="locked()"
-                    (click)="enterByHand(invoice)"
-                  >
-                    Type it in
-                  </button>
-                  <button
-                    matButton
-                    type="button"
-                    class="reject"
-                    disabledInteractive
-                    [disabled]="locked()"
-                    (click)="reject(invoice)"
-                  >
-                    Reject
-                  </button>
-                }
-              </div>
-            </div>
+                </div>
+              </footer>
+            }
           }
-        </section>
-      </div>
-    } @else if (loadError(); as error) {
-      <div class="state" role="alert">
-        <h2>{{ error }}</h2>
-        <button matButton="tonal" type="button" (click)="tryAgain()">Try again</button>
-      </div>
-    } @else {
-      <div class="state loading">Loading the invoice…</div>
-    }
+        } @else if (loadError(); as error) {
+          <div class="state" role="alert">
+            <h2>{{ error }}</h2>
+            <button matButton="tonal" type="button" (click)="tryAgain()">Try again</button>
+          </div>
+        } @else {
+          <div class="state loading">Loading the invoice…</div>
+        }
+      </section>
+    </div>
   `,
-  host: { '[attr.data-copy]': 'invoice()?.status' },
   styles: `
     :host {
       display: flex;
       flex: 1;
       flex-direction: column;
-      gap: 14px;
-      box-sizing: border-box;
-      padding: 14px max(24px, (100% - 1680px) / 2) 20px;
-      background: var(--copy, var(--mat-sys-surface-container));
-    }
-
-    /* The paper changes when the invoice is decided. */
-    @media (prefers-reduced-motion: no-preference) {
-      :host {
-        transition: background-color 400ms;
-      }
-    }
-
-    header {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: end;
-      justify-content: space-between;
-      gap: 4px 32px;
-      outline: none;
-    }
-
-    .title {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 4px 12px;
-    }
-
-    h1 {
-      margin: 0;
-      font: 750 32px / 1.15 var(--mat-sys-body-large-font);
-      font-stretch: 115%;
-      letter-spacing: -0.025em;
-      overflow-wrap: anywhere;
-    }
-
-    p {
-      margin: 0;
-      color: var(--mat-sys-on-surface-variant);
-      overflow-wrap: anywhere;
-    }
-
-    header p {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 0 20px;
-      padding-bottom: 4px;
-      color: inherit;
+      background: var(--panel);
     }
 
     /* Only for screen readers. */
     .status {
       position: absolute;
+      margin: 0;
       clip-path: inset(50%);
     }
 
@@ -286,10 +231,10 @@ const notTheLatest = 'The latest version of this invoice could not be loaded.';
       display: flex;
       align-items: center;
       gap: 8px;
-      padding: 4px 8px 4px 16px;
-      border-radius: var(--mat-sys-corner-medium);
-      background: var(--mat-sys-error-container);
-      color: var(--mat-sys-on-error-container);
+      padding: 4px 22px;
+      border-bottom: 1px solid var(--red-line);
+      background: var(--red-tint);
+      color: var(--red);
     }
 
     .outdated span {
@@ -303,32 +248,36 @@ const notTheLatest = 'The latest version of this invoice could not be loaded.';
 
     .panes {
       display: grid;
+      flex: 1;
       grid-template-columns: minmax(0, 1fr);
-      gap: 16px;
     }
 
     section {
-      border-radius: var(--mat-sys-corner-large);
-      background: var(--mat-sys-surface-container-lowest);
+      display: flex;
+      flex-direction: column;
       outline: none;
     }
 
     section:focus-visible {
-      outline: 2px solid var(--mat-sys-primary);
-    }
-
-    /* Without the colour around them, a line shows where each part ends. */
-    @media (forced-colors: active) {
-      :is(section, app-pdf-pane):not(:focus-visible) {
-        outline: 1px solid;
-      }
+      outline: 2px solid var(--accent);
+      outline-offset: -2px;
     }
 
     .scroll {
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      /* On a tablet the values stay close to their labels. */
+      padding: 16px max(16px, 50% - 380px) 18px;
+    }
+
+    .general {
       display: grid;
-      align-content: start;
-      gap: 20px;
-      padding: 16px;
+      gap: 4px;
+      margin-bottom: 14px;
+      padding: 9px 12px;
+      border: 1px solid var(--line-2);
+      border-radius: var(--radius-large);
     }
 
     footer {
@@ -338,41 +287,68 @@ const notTheLatest = 'The latest version of this invoice could not be loaded.';
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      justify-content: end;
       gap: 8px;
-      padding: 12px 16px;
-      border-top: 1px solid var(--mat-sys-outline-variant);
-      border-radius: 0 0 var(--mat-sys-corner-large) var(--mat-sys-corner-large);
-      background: var(--mat-sys-surface-container-lowest);
+      padding: 12px max(16px, 50% - 380px);
+      border-top: 1px solid var(--line);
+      background: var(--panel);
+      --mat-button-filled-horizontal-padding: 13px;
+      --mat-button-outlined-horizontal-padding: 13px;
+      --mat-button-outlined-disabled-outline-color: transparent;
+      --mat-button-outlined-disabled-label-text-color: var(
+        --mat-button-filled-disabled-label-text-color
+      );
     }
 
     footer button {
-      --mat-button-outlined-horizontal-padding: 16px;
       flex-shrink: 0;
       white-space: nowrap;
     }
 
-    footer .reject {
-      margin-right: auto;
+    .save[aria-disabled='true'] {
+      background: var(--label);
     }
 
-    .reject:not([aria-disabled='true']) {
-      --mat-button-text-label-text-color: var(--mat-sys-error);
-      --mat-button-text-state-layer-color: var(--mat-sys-error);
+    footer .reject {
+      margin-left: -10px;
+    }
+
+    .reject {
+      --mat-button-text-label-text-color: var(--ink);
+      --mat-button-text-label-text-weight: 600;
+    }
+
+    .reject:hover:not([aria-disabled='true']) {
+      --mat-button-text-label-text-color: var(--red);
+      --mat-button-text-state-layer-color: var(--red);
+    }
+
+    /* Together, also when there is not enough room for all in one row. */
+    .decide {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-left: auto;
     }
 
     .state {
       display: grid;
+      flex: 1;
       align-content: center;
       justify-items: center;
       gap: 8px;
-      padding: 56px 24px;
+      padding: 40px 8px;
       text-align: center;
+      overflow-wrap: anywhere;
+    }
+
+    .state p {
+      margin: 0;
+      color: var(--muted);
     }
 
     /* Not shown at once: a quick answer would only make it flash. */
     .loading {
-      color: var(--mat-sys-on-surface-variant);
+      color: var(--muted);
       animation: appear 300ms 200ms both;
     }
 
@@ -384,7 +360,9 @@ const notTheLatest = 'The latest version of this invoice could not be loaded.';
 
     h2 {
       margin: 0;
-      font: 700 20px / 1.2 var(--mat-sys-body-large-font);
+      font-size: 17px;
+      font-weight: 600;
+      line-height: 1.3;
     }
 
     .actions {
@@ -395,27 +373,8 @@ const notTheLatest = 'The latest version of this invoice could not be loaded.';
       margin-top: 12px;
     }
 
-    svg {
-      flex-shrink: 0;
-      fill: none;
-      stroke: currentColor;
-      stroke-width: 1.5;
-      stroke-linecap: round;
-      stroke-linejoin: round;
-    }
-
-    .error {
-      color: var(--mat-sys-error);
-    }
-
-    @media (max-width: 719px) {
-      :host {
-        padding-inline: 12px;
-      }
-
-      h1 {
-        font-size: 26px;
-      }
+    .state app-icon {
+      color: var(--red);
     }
 
     /* Both panes as high as the window allows; the values scroll next to the PDF. Same width as in PdfPane. */
@@ -425,32 +384,40 @@ const notTheLatest = 'The latest version of this invoice could not be loaded.';
       }
 
       .panes {
-        flex: 1;
-        /* In less than about 650px the toolbar of Chrome's PDF viewer is cut off and the viewer scrolls sideways. */
-        grid-template: minmax(0, 1fr) / minmax(680px, 1fr) minmax(0, 1fr);
+        grid-template: minmax(0, 1fr) / minmax(0, 1fr) clamp(476px, 35.4vw, 540px);
         min-height: 0;
+      }
+
+      .alone {
+        grid-template-columns: minmax(0, 1fr);
       }
 
       section {
-        display: flex;
-        flex-direction: column;
-        overflow: hidden;
-      }
-
-      .scroll,
-      section .state {
-        flex: 1;
         min-height: 0;
+        border-left: 1px solid var(--line);
       }
 
       .scroll {
-        padding: 18px 22px 22px;
+        min-height: 0;
+        padding-inline: 22px;
         overflow-y: auto;
+        scrollbar-width: thin;
+        scrollbar-color: var(--line-2) transparent;
       }
 
       footer {
         position: static;
-        padding: 12px 22px;
+        padding-inline: 22px;
+      }
+    }
+
+    @media (max-height: 820px) {
+      .scroll {
+        padding-block: 12px;
+      }
+
+      footer {
+        padding-block: 10px;
       }
     }
   `,
@@ -465,7 +432,6 @@ export class InvoiceReview {
   private readonly changed$ = inject(INVOICES_CHANGED);
   private readonly header = inject(PageHeader);
   private readonly card = viewChild<ElementRef<HTMLElement>>('card');
-  private readonly top = viewChild.required<ElementRef<HTMLElement>>('top');
 
   protected readonly notTheLatest = notTheLatest;
   private readonly reload$ = new Subject<void>();
@@ -500,10 +466,17 @@ export class InvoiceReview {
   });
   /** What the store refused to save, but has no field of its own. */
   private readonly otherRefusals = signal<Note[]>([]);
-  protected readonly allProblems = computed(() => [
-    ...this.otherRefusals(),
-    ...(this.invoice()?.problems ?? []),
-  ]);
+  /** What no field of the form shows. */
+  protected readonly general = computed<Note[]>(() => {
+    const [invoice, form] = [this.invoice(), this.form()];
+    if (!form || !invoice || this.decided()) {
+      return [];
+    }
+    const others = invoice.problems.filter(
+      ({ field }) => field === null || !showsItself(controlAt(form, field)),
+    );
+    return [...this.otherRefusals(), ...others];
+  });
   private refused: AbstractControl[] = [];
   /** The complaint this page opened last. It may be closed already. */
   private complaint: MatSnackBarRef<unknown> | null = null;
@@ -519,20 +492,22 @@ export class InvoiceReview {
     return form !== null && (form.invalid || JSON.stringify(form.getRawValue()) !== this.filled);
   });
 
-  /** Why the invoice cannot be approved at the moment. Empty when it can. */
-  protected readonly notYet = computed(() => {
-    if (this.changed()) {
-      return 'Save your changes first.';
-    }
+  /** What the last check of this page has found, for a screen reader. Old as soon as somebody types. */
+  private readonly checked = signal('');
+  protected readonly found = computed(() => (this.changed() ? '' : this.checked()));
+
+  protected readonly step = computed<NextStep | null>(() => {
     const invoice = this.invoice();
-    if (!invoice || invoice.canApprove) {
-      return '';
+    if (!invoice) {
+      return null;
     }
-    return (
-      invoice.problems.find((problem) => problem.level === 'blocking')?.title ??
-      'This invoice cannot be approved.'
-    );
+    const step = nextStep(invoice.problems, this.changed());
+    // Approve is never off without a reason beside it.
+    return invoice.canApprove || step?.level === 'blocking'
+      ? step
+      : { text: 'This invoice cannot be approved', field: null, level: 'blocking' };
   });
+  protected readonly blocked = computed(() => this.step()?.level === 'blocking');
 
   constructor() {
     inject(ActivatedRoute)
@@ -545,6 +520,7 @@ export class InvoiceReview {
           this.form.set(null);
           this.loadError.set(null);
           this.outdated.set(false);
+          this.checked.set('');
           this.otherRefusals.set([]);
           this.refused = [];
           this.dismissComplaint();
@@ -573,7 +549,7 @@ export class InvoiceReview {
     if (!this.invoice()) {
       this.loadError.set(null);
       // The pressed button is gone now.
-      this.top().nativeElement.focus();
+      this.card()?.nativeElement.focus();
     }
     this.reload$.next();
   }
@@ -596,12 +572,13 @@ export class InvoiceReview {
     this.act(invoice, this.store.save(invoice.id, invoice.version, fieldsOf(form)), (saved) => {
       if (this.isHere(invoice)) {
         this.show(saved);
+        this.checked.set(findings(saved.problems));
       }
     });
   }
 
   protected approve(invoice: InvoiceDetail): void {
-    if (this.locked() || this.notYet()) {
+    if (this.locked() || this.blocked()) {
       return;
     }
     if (invoice.needsDuplicateConfirmation) {
@@ -681,14 +658,16 @@ export class InvoiceReview {
   private show(invoice: InvoiceDetail): void {
     const card = this.card()?.nativeElement;
     const focused = document.activeElement;
+    const before = this.invoice()?.status;
     // The button with the focus goes away with the old state, so the focus moves on to the new one.
-    const moveFocus = invoice.status !== this.invoice()?.status && card?.contains(focused);
+    const moveFocus = before && invoice.status !== before && card?.contains(focused);
     const triedAgain = this.loadError() !== null && !!focused?.closest('.outdated');
 
     this.invoice.set(invoice);
     this.header.back.set(this.decided() ? (invoice.status as 'approved' | 'rejected') : 'open');
     this.loadError.set(null);
     this.outdated.set(false);
+    this.checked.set('');
     this.otherRefusals.set([]);
     this.refused = [];
     const form = this.formFor(invoice);
@@ -753,6 +732,7 @@ export class InvoiceReview {
           problems: error.problems ?? invoice.problems,
           canApprove: false,
         });
+        this.checked.set(findings(error.problems ?? invoice.problems));
         break;
       case 'conflict':
         this.reload(invoice);
@@ -770,8 +750,7 @@ export class InvoiceReview {
         refuse(control, message);
         this.refused.push(control);
       }
-      // Only a single field shows it itself.
-      if (!(control instanceof FormControl)) {
+      if (!showsItself(control)) {
         others.push({ message, level: 'blocking' });
       }
     }
@@ -830,4 +809,9 @@ export class InvoiceReview {
     this.complaint?.dismiss();
     this.complaint = null;
   }
+}
+
+/** The fields and the lines as a whole say what is wrong with them. A single line does not. */
+function showsItself(control: AbstractControl | null): boolean {
+  return control instanceof FormControl || control instanceof FormArray;
 }
