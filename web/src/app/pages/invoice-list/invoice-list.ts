@@ -577,15 +577,17 @@ const columns = ['supplier', 'number', 'date', 'total', 'received', 'source'];
       }
     }
 
-    @media (max-width: 959px) {
-      /* No room next to the tabs: on the paper, above the rows. */
+    /* With high counts there is no room next to the tabs: on the paper, above the rows. */
+    @media (max-width: 1099px) {
       .export {
         position: relative;
         right: auto;
         bottom: auto;
         margin-bottom: 8px;
       }
+    }
 
+    @media (max-width: 959px) {
       th,
       td {
         padding-inline: 8px;
