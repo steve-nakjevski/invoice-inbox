@@ -71,24 +71,35 @@ const incomplete = 'Enter your email and password.';
       place-items: center;
       box-sizing: border-box;
       min-height: 100dvh;
-      padding: 16px;
+      padding: 16px 40px 40px 16px;
+      background: var(--mat-sys-primary);
     }
 
+    /* A form in several parts: the coloured copies lie under the white one. */
     mat-card {
       box-sizing: border-box;
       width: 100%;
-      max-width: 400px;
-      padding: 16px 8px;
+      max-width: 420px;
+      padding: 20px 12px;
+      border: 0;
+      border-radius: 4px;
+      box-shadow:
+        8px 8px 0 #ffdf70,
+        16px 16px 0 #f8bccb,
+        24px 24px 0 #b4dfb8;
     }
 
     h1 {
-      margin: 0 0 8px;
-      font: var(--mat-sys-headline-medium);
+      margin: 0 0 10px;
+      font: 750 38px / 1 var(--mat-sys-body-large-font);
+      font-stretch: 115%;
+      letter-spacing: -0.03em;
     }
 
     .description {
       margin: 0 0 24px;
       color: var(--mat-sys-on-surface-variant);
+      font: var(--mat-sys-body-large);
     }
 
     form {

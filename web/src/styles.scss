@@ -12,20 +12,91 @@ html {
       ),
       typography: (
         plain-family: (
-          Roboto,
+          'Archivo Variable',
           Arial,
           sans-serif,
         ),
+        medium-weight: 600,
+        bold-weight: 700,
       ),
       density: -2,
     )
   );
+
+  // Blue ink on white paper.
+  @include mat.theme-overrides(
+    (
+      primary: #1d2a63,
+      on-primary: #fffefa,
+      primary-container: #e3e7f7,
+      on-primary-container: #1d2a63,
+      secondary-container: #e3e7f7,
+      on-secondary-container: #1d2a63,
+      tertiary: #7c4a00,
+      error: #b0202e,
+      on-error: #fffefa,
+      error-container: #fde6ea,
+      on-error-container: #7a1220,
+      surface: #fffefa,
+      on-surface: #1d2a63,
+      on-surface-variant: #4a5689,
+      surface-container-lowest: #fffefa,
+      surface-container-low: #f6f7fc,
+      surface-container: #f1f3fb,
+      surface-container-high: #fffefa,
+      surface-container-highest: #e3e7f7,
+      outline: #7883b3,
+      outline-variant: #d0d6ec,
+      inverse-surface: #1d2a63,
+      inverse-on-surface: #fffefa,
+      inverse-primary: #ffdf70,
+      corner-extra-small: 3px,
+      corner-small: 4px,
+      corner-medium: 4px,
+      corner-large: 4px,
+      corner-extra-large: 6px,
+      corner-full: 4px,
+    )
+  );
+
+  // A white note, because it lies over the dark bar at the top.
+  --mat-snack-bar-container-color: var(--mat-sys-surface);
+  --mat-snack-bar-supporting-text-color: var(--mat-sys-on-surface);
+  --mat-snack-bar-button-color: var(--mat-sys-primary);
+  --mat-dialog-subhead-weight: 700;
+
+  --mat-button-filled-container-height: 40px;
+  --mat-button-outlined-container-height: 40px;
+  --mat-button-text-container-height: 40px;
+  --mat-button-tonal-container-height: 40px;
+  --mat-button-outlined-outline-color: var(--mat-sys-primary);
+}
+
+/* A form in several parts has a different paper for each part. Here each status has its own. */
+[data-copy='needsReview'] {
+  --copy: #ffdf70;
+}
+
+[data-copy='processing'] {
+  --copy: #c5ddf4;
+}
+
+[data-copy='failed'] {
+  --copy: #f8bccb;
+}
+
+[data-copy='approved'] {
+  --copy: #b4dfb8;
+}
+
+[data-copy='rejected'] {
+  --copy: #dcd3c2;
 }
 
 body {
   height: 100%;
   margin: 0;
-  background: var(--mat-sys-surface-container-low);
+  background: var(--mat-sys-surface);
   color: var(--mat-sys-on-surface);
   font: var(--mat-sys-body-medium);
 }
@@ -34,4 +105,9 @@ body {
 button:focus-visible {
   outline: 2px solid var(--mat-sys-primary);
   outline-offset: 2px;
+}
+
+/* The space at the sides of an input. There is no setting for it. */
+app-review-field .mat-mdc-text-field-wrapper.mdc-text-field {
+  padding: 0 10px;
 }

@@ -97,12 +97,12 @@ import { ReviewLines } from './review-lines';
     }
 
     .totals {
-      padding-top: 16px;
-      border-top: 1px solid var(--mat-sys-outline-variant);
+      padding-top: 4px;
     }
 
     .total {
-      --mat-form-field-container-text-weight: 600;
+      --value-size: 18px;
+      --mat-form-field-container-text-weight: 700;
     }
 
     @container (max-width: 279px) {

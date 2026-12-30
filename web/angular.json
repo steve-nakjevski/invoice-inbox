@@ -29,11 +29,7 @@
                 "input": "public"
               }
             ],
-            "styles": [
-              "node_modules/@fontsource/roboto/latin-400.css",
-              "node_modules/@fontsource/roboto/latin-500.css",
-              "src/styles.scss"
-            ]
+            "styles": ["node_modules/@fontsource-variable/archivo/wdth.css", "src/styles.scss"]
           },
           "configurations": {
             "production": {
@@ -45,7 +41,7 @@
                 },
                 {
                   "type": "anyComponentStyle",
-                  "maximumWarning": "4kB",
+                  "maximumWarning": "6kB",
                   "maximumError": "8kB"
                 }
               ],

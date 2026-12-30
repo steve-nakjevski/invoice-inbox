@@ -43,11 +43,11 @@ import { Note, ProblemNote } from './problem-note';
     }
 
     :host(.blocked) {
-      background: color-mix(in srgb, var(--mat-sys-error-container) 45%, transparent);
+      background: var(--mat-sys-error-container);
     }
 
     :host(.ready) {
-      background: color-mix(in srgb, var(--mat-sys-primary-container) 55%, transparent);
+      background: #dcf0de;
     }
 
     .heading {
@@ -59,7 +59,7 @@ import { Note, ProblemNote } from './problem-note';
     }
 
     strong {
-      font: var(--mat-sys-title-small);
+      font: 700 16px / 1.4 var(--mat-sys-body-large-font);
     }
 
     span {

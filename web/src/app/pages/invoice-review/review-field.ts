@@ -15,7 +15,7 @@ let fields = 0;
   imports: [MatFormFieldModule, MatInputModule, ProblemNote, ReactiveFormsModule],
   template: `
     <label [for]="id">{{ label() }}</label>
-    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+    <mat-form-field appearance="fill" subscriptSizing="dynamic">
       @switch (kind()) {
         @case ('long') {
           <textarea
@@ -74,15 +74,31 @@ let fields = 0;
       display: block;
       margin-bottom: 4px;
       color: var(--mat-sys-on-surface-variant);
-      font: var(--mat-sys-label-medium);
+      font: 600 13px / 1.3 var(--mat-sys-body-large-font);
     }
 
     mat-form-field {
       width: 100%;
       --mat-form-field-container-height: 40px;
       --mat-form-field-container-vertical-padding: 8px;
-      --mat-form-field-outlined-outline-color: var(--mat-sys-outline-variant);
-      --mat-form-field-outlined-container-shape: var(--mat-sys-corner-small);
+      --mat-form-field-container-text-weight: 550;
+      --mat-form-field-filled-container-color: var(--mat-sys-surface-container);
+      --mat-form-field-filled-active-indicator-color: var(--mat-sys-outline);
+      --mat-form-field-filled-container-shape: var(--mat-sys-corner-extra-small);
+      border-radius: var(--mat-sys-corner-extra-small);
+    }
+
+    mat-form-field:focus-within {
+      outline: 2px solid var(--mat-sys-primary);
+    }
+
+    mat-form-field.mat-form-field-invalid {
+      --mat-form-field-filled-container-color: var(--mat-sys-error-container);
+      --mat-form-field-filled-error-active-indicator-height: 3px;
+    }
+
+    mat-form-field.mat-form-field-invalid:focus-within {
+      outline-color: var(--mat-sys-error);
     }
 
     input,
@@ -119,7 +135,7 @@ let fields = 0;
     .notes {
       display: grid;
       gap: 2px;
-      font: var(--mat-sys-body-small);
+      font: 400 13.5px / 1.4 var(--mat-sys-body-large-font);
     }
 
     app-problem-note:first-child {
@@ -128,7 +144,7 @@ let fields = 0;
 
     @media (min-width: 900px) {
       mat-form-field {
-        --mat-form-field-container-text-size: 14px;
+        --mat-form-field-container-text-size: var(--value-size, 15px);
         --mat-form-field-container-text-tracking: normal;
       }
     }

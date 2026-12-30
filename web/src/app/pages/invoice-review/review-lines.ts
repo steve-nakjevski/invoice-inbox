@@ -109,7 +109,7 @@ import { ReviewField } from './review-field';
 
     h2 {
       margin: 0 0 8px;
-      font: var(--mat-sys-title-small);
+      font: 700 16px / 1.3 var(--mat-sys-body-large-font);
     }
 
     p {
@@ -120,7 +120,7 @@ import { ReviewField } from './review-field';
     .head {
       display: none;
       color: var(--mat-sys-on-surface-variant);
-      font: var(--mat-sys-label-medium);
+      font: 600 13px / 1.3 var(--mat-sys-body-large-font);
     }
 
     .number {
@@ -178,19 +178,19 @@ import { ReviewField } from './review-field';
       }
 
       .lines {
-        --columns: minmax(0, 1fr) 84px 108px 116px 32px;
+        --columns: minmax(0, 1fr) 72px 96px 104px 30px;
       }
 
       .fixed {
-        --columns: minmax(0, 1fr) 84px 108px 116px;
+        --columns: minmax(0, 1fr) 72px 96px 104px;
       }
 
       .line,
       .line:not(.head) {
         display: grid;
         grid-template-columns: var(--columns);
-        gap: 0 8px;
-        padding: 0 0 8px;
+        gap: 0 6px;
+        padding: 0 0 6px;
         border: 0;
       }
 
@@ -217,7 +217,7 @@ import { ReviewField } from './review-field';
       /* Not static: what the button lays over itself for clicks would cover the whole line. */
       .remove {
         position: relative;
-        top: 0;
+        top: 4px;
         grid-row: 1;
         margin-left: -2px;
       }
