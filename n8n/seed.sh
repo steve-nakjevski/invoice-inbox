@@ -83,6 +83,19 @@ seed() {
     { [ -z "$IMAP_HOST" ] || n8n publish:workflow --id=invoice-mailbox; }
 }
 
+# n8n marks a mail as read before the app has it. A mail taken while the app is still starting would
+# not become an invoice.
+wait_for_app() {
+  limit=$(($(date +%s) + 60))
+  until timeout 5 wget -q -O /dev/null http://api:8080/api/health 2>/dev/null; do
+    if [ "$(date +%s)" -ge "$limit" ]; then
+      echo "The app did not answer within 60 seconds. Starting n8n anyway."
+      return
+    fi
+    sleep 1
+  done
+}
+
 if [ -z "$ANTHROPIC_API_KEY" ]; then
   echo "No AI key set: invoices will fail to read."
 fi
@@ -102,4 +115,5 @@ else
   fi
 fi
 
+wait_for_app
 exec /docker-entrypoint.sh "$@"
