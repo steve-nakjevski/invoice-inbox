@@ -11,8 +11,7 @@
       "parameters": {
         "mailbox": "INBOX",
         "postProcessAction": "read",
-        "format": "simple",
-        "downloadAttachments": true,
+        "format": "resolved",
         "dataPropertyAttachmentsPrefixName": "attachment_",
         "options": {}
       },
@@ -320,7 +319,7 @@
       "typeVersion": 1,
       "position": [1320, 200],
       "parameters": {
-        "errorMessage": "={{ 'The invoice from this mail was not registered: ' + [$json.details?.message ?? $json.error?.message ?? $json.error, $json.details?.description].filter(Boolean).join(': ') }}"
+        "errorMessage": "={{ 'Mails that could not be registered as an invoice: ' + $input.all().length + '. Reason for the first: ' + [$json.details?.message ?? $json.error?.message ?? $json.error, $json.details?.description].filter(Boolean).join(': ') }}"
       }
     }
   ],
