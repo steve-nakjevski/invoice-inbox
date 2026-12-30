@@ -61,7 +61,7 @@ public class IngestTests(ApiFactory factory)
         var detail = await DetailAsync(await factory.NewInReviewAsync("totals-mismatch.json"));
 
         Assert.Equal(InvoiceStatus.NeedsReview, detail.Status);
-        Assert.Contains(detail.Problems, p => p is { Code: "totalsMismatch", BlocksApproval: true });
+        Assert.Contains(detail.Problems, p => p is { Code: "totalsMismatch", Level: ProblemLevel.Blocking });
         Assert.False(detail.CanApprove);
     }
 
@@ -73,8 +73,8 @@ public class IngestTests(ApiFactory factory)
         var detail = await DetailAsync(await factory.NewInReviewAsync("tax-included.json"));
 
         Assert.Equal(InvoiceStatus.NeedsReview, detail.Status);
-        Assert.Contains(detail.Problems, p => p is { Code: "taxIncluded", BlocksApproval: false });
-        Assert.DoesNotContain(detail.Problems, p => p.BlocksApproval);
+        Assert.Contains(detail.Problems, p => p is { Code: "taxIncluded", Level: ProblemLevel.Note });
+        Assert.DoesNotContain(detail.Problems, p => p.Level == ProblemLevel.Blocking);
         Assert.True(detail.CanApprove);
     }
 

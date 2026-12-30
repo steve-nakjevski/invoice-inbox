@@ -95,6 +95,7 @@ public class UploadTests(ApiFactory factory)
         var invoice = await ReadSummaryAsync(response);
         Assert.Equal(InvoiceStatus.NeedsReview, invoice.Status);
         Assert.Equal("Blue Harbor Supplies", invoice.SupplierName);
+        Assert.Equal("unknownSupplier", Assert.Single(invoice.Problems).Code);
     }
 
     [Fact]

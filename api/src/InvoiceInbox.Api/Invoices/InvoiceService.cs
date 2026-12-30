@@ -255,28 +255,75 @@ public sealed class InvoiceService(
     }
 
     /// <summary>Looks at the other invoices from the same supplier.</summary>
-    public async Task<CheckContext> ContextForAsync(Invoice invoice, CancellationToken ct)
+    public async Task<CheckContext> ContextForAsync(Invoice invoice, CancellationToken ct) =>
+        (await ContextsForAsync([invoice], ct))[invoice.Id];
+
+    /// <summary>Does the same for many invoices, with one query for all of them.</summary>
+    /// <returns>What there is to know about each invoice, by its id.</returns>
+    public async Task<IReadOnlyDictionary<Guid, CheckContext>> ContextsForAsync(
+        IReadOnlyCollection<Invoice> invoices, CancellationToken ct)
     {
-        if (invoice.SupplierKey is not { } supplier)
-        {
-            return new CheckContext(SupplierKnown: false, DuplicateExists: false, DuplicateOfApproved: false);
-        }
+        var suppliers = invoices.Select(i => i.SupplierKey).OfType<string>().Distinct().ToArray();
+        // Rejected and failed invoices never count.
+        var candidates = await db.Invoices
+            .Where(i => i.SupplierKey != null && suppliers.Contains(i.SupplierKey))
+            .Where(i => i.Status == InvoiceStatus.Approved
+                || i.Status == InvoiceStatus.Processing
+                || i.Status == InvoiceStatus.NeedsReview)
+            .Select(i => new { i.Id, i.SupplierKey, i.InvoiceNumberKey, Approved = i.Status == InvoiceStatus.Approved })
+            .ToListAsync(ct);
+        var approvedOfSupplier = candidates.Where(i => i.Approved).ToLookup(i => i.SupplierKey);
+        var withNumber = candidates.ToLookup(i => (i.SupplierKey, i.InvoiceNumberKey));
 
-        var others = db.Invoices.Where(i => i.Id != invoice.Id && i.SupplierKey == supplier);
-        var supplierKnown = await others.AnyAsync(i => i.Status == InvoiceStatus.Approved, ct);
-        if (invoice.InvoiceNumberKey is not { } number)
+        return invoices.ToDictionary(invoice => invoice.Id, invoice =>
         {
-            return new CheckContext(supplierKnown, DuplicateExists: false, DuplicateOfApproved: false);
-        }
+            if (invoice.SupplierKey is not { } supplier)
+            {
+                return new CheckContext(SupplierKnown: false, DuplicateExists: false, DuplicateOfApproved: false);
+            }
 
-        var sameNumber = others.Where(i => i.InvoiceNumberKey == number);
-        var ofApproved = await sameNumber.AnyAsync(i => i.Status == InvoiceStatus.Approved, ct);
-        var exists = ofApproved || await sameNumber.AnyAsync(
-            i => i.Status == InvoiceStatus.Processing || i.Status == InvoiceStatus.NeedsReview, ct);
-        return new CheckContext(supplierKnown, exists, ofApproved);
+            var supplierKnown = approvedOfSupplier[supplier].Any(i => i.Id != invoice.Id);
+            if (invoice.InvoiceNumberKey is not { } number)
+            {
+                return new CheckContext(supplierKnown, DuplicateExists: false, DuplicateOfApproved: false);
+            }
+
+            var duplicates = withNumber[(supplier, number)].Where(i => i.Id != invoice.Id).ToList();
+            return new CheckContext(supplierKnown, duplicates.Count > 0, duplicates.Any(i => i.Approved));
+        });
     }
 
-    public InvoiceSummaryDto ToSummary(Invoice invoice) => new(
+    /// <summary>All invoices waiting for review with their problems: blocked ones first, then those with a warning.</summary>
+    public async Task<IReadOnlyList<InvoiceSummaryDto>> WaitingAsync(CancellationToken ct)
+    {
+        var waiting = await db.Invoices.AsNoTracking()
+            .Include(i => i.Lines)
+            .Where(i => i.Status == InvoiceStatus.NeedsReview)
+            .OrderByDescending(i => i.CreatedAt)
+            .ThenBy(i => i.Id)
+            .ToListAsync(ct);
+        var contexts = await ContextsForAsync(waiting, ct);
+        // The sort keeps the order of the query among invoices of the same level.
+        return [.. waiting
+            .Select(invoice => ToSummary(invoice, Check(invoice, contexts[invoice.Id])))
+            .OrderBy(invoice => invoice.Problems.Select(p => p.Level).Append(ProblemLevel.Note).Min())];
+    }
+
+    /// <summary>The invoice as the list shows it.</summary>
+    /// <param name="invoice">An invoice that this service's database context keeps track of.</param>
+    public async Task<InvoiceSummaryDto> ToSummaryAsync(Invoice invoice, CancellationToken ct)
+    {
+        if (invoice.Status != InvoiceStatus.NeedsReview)
+        {
+            return ToSummary(invoice, []);
+        }
+
+        await db.Entry(invoice).Collection(i => i.Lines).LoadAsync(ct);
+        return ToSummary(invoice, (await CheckAsync(invoice, ct)).Problems);
+    }
+
+    /// <param name="problems">The problems found in an invoice waiting for review. Any other invoice has none.</param>
+    public InvoiceSummaryDto ToSummary(Invoice invoice, IReadOnlyList<Problem> problems) => new(
         invoice.Id,
         invoice.Status,
         invoice.Source,
@@ -288,7 +335,8 @@ public sealed class InvoiceService(
         invoice.Total,
         invoice.CreatedAt,
         invoice.FailureReason,
-        CanRetry(invoice));
+        CanRetry(invoice),
+        problems);
 
     /// <param name="invoice">An invoice loaded together with its lines.</param>
     public async Task<InvoiceDetailDto> ToDetailAsync(Invoice invoice, CancellationToken ct)
@@ -304,7 +352,7 @@ public sealed class InvoiceService(
             (problems, needsDuplicateConfirmation) = await CheckAsync(invoice, ct);
         }
 
-        var summary = ToSummary(invoice);
+        var summary = ToSummary(invoice, problems);
         return new InvoiceDetailDto(
             summary.Id,
             summary.Status,
@@ -335,7 +383,11 @@ public sealed class InvoiceService(
         Invoice invoice, CancellationToken ct)
     {
         var context = await ContextForAsync(invoice, ct);
-        var fields = new InvoiceFields(
+        return (Check(invoice, context), context.DuplicateOfApproved);
+    }
+
+    private static IReadOnlyList<Problem> Check(Invoice invoice, CheckContext context) => InvoiceChecker.Check(
+        new InvoiceFields(
             invoice.SupplierName,
             invoice.InvoiceNumber,
             invoice.InvoiceDate,
@@ -345,9 +397,8 @@ public sealed class InvoiceService(
                 .Select(l => new LineFields(l.Description, l.Quantity, l.UnitPrice, l.Amount))],
             invoice.Subtotal,
             invoice.Tax,
-            invoice.Total);
-        return (InvoiceChecker.Check(fields, context), context.DuplicateOfApproved);
-    }
+            invoice.Total),
+        context);
 
     public bool CanRetry(Invoice invoice) =>
         invoice.Status == InvoiceStatus.Failed
