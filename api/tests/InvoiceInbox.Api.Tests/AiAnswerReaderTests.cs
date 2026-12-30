@@ -29,6 +29,28 @@ public class AiAnswerReaderTests
     }
 
     [Fact]
+    public void Read_RealCapturedAnswer_ReturnsEveryField()
+    {
+        var fields = ReadFields("real-clean.json");
+
+        Assert.Equal("Bramblewood Office Supplies Ltd", fields.SupplierName);
+        Assert.Equal("BW-1041", fields.InvoiceNumber);
+        Assert.Equal(new DateOnly(2026, 11, 12), fields.InvoiceDate);
+        Assert.Equal(new DateOnly(2026, 12, 12), fields.DueDate);
+        Assert.Equal("GBP", fields.Currency);
+        Assert.Equal(
+            [
+                new LineFields("A4 copier paper, box of 5 reams", 8m, 22.5m, 180m),
+                new LineFields("Black toner cartridge, high yield", 2m, 64m, 128m),
+                new LineFields("Lever arch files, pack of 10", 3m, 18.4m, 55.2m),
+            ],
+            fields.Lines);
+        Assert.Equal(363.2m, fields.Subtotal);
+        Assert.Equal(72.64m, fields.Tax);
+        Assert.Equal(435.84m, fields.Total);
+    }
+
+    [Fact]
     public void Read_TwoTextBlocks_UsesTheLastOne()
     {
         var fields = ReadFields("two-text-blocks.json");
