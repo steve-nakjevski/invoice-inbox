@@ -51,6 +51,20 @@ public class N8nInvoiceReaderTests(ApiFactory factory)
         Assert.Equal("http://app.test:8080", handler.Parts["apiBaseUrl"].Text);
     }
 
+    // n8n takes every part with a content type for a file.
+    [Theory]
+    [InlineData("invoiceId")]
+    [InlineData("model")]
+    [InlineData("apiBaseUrl")]
+    public async Task Send_SendsTheTextFieldsWithoutAContentType(string name)
+    {
+        var handler = new RecordingHandler();
+
+        await SendAsync(Reader(handler));
+
+        Assert.Null(handler.Parts[name].ContentType);
+    }
+
     [Fact]
     public async Task Send_WithAnOddOriginalName_StillSendsTheFile()
     {
