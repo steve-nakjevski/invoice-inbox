@@ -8,7 +8,7 @@
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2.1,
       "position": [0, 0],
-      "webhookId": "invoice-upload",
+      "webhookId": "ff7c54e8-b713-4a81-8ea5-d9930a0f6759",
       "parameters": {
         "httpMethod": "POST",
         "path": "invoice-upload",
