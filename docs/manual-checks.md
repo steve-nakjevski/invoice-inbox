@@ -78,7 +78,7 @@ Both checks need an `ANTHROPIC_API_KEY`. The first one also needs the mailbox fr
 
 ## GitHub and the public demo
 
-- [ ] **Switch on GitHub Pages.** Do this before you merge the pull request that adds the demo; otherwise the first publishing run fails. On github.com open the repository, then Settings, Pages, and under "Source" choose "GitHub Actions". After the merge open Actions: the newest run of the Pages workflow is green.
+- [ ] **Switch on GitHub Pages.** Do this before you merge the pull request that adds the demo; otherwise the first publishing run fails. With a free GitHub account the repository has to be public first (Settings, General, "Change visibility" at the bottom). On github.com open the repository, then Settings, Pages, and under "Source" choose "GitHub Actions". After the merge open Actions: the newest run of the Pages workflow is green.
 - [ ] **The public demo.** Open `https://steve-nakjevski.github.io/invoice-inbox/` and choose "Try the demo". The list opens without a password, and the bar at the top says "Demo". If the demo link shows 404: github.com, Actions, the Pages workflow, Run workflow.
   - Change something: open "Kestrel & Finch Design Studio", set "Total" to `2057.00`, choose "Save and check", then "Approve". The invoice is under "Approved".
   - Reload the page. It is still under "Approved", with 2,057.00.
