@@ -225,25 +225,40 @@ const notTheLatest = 'The latest version of this invoice could not be loaded.';
       <div class="state loading">Loading the invoice…</div>
     }
   `,
+  host: { '[attr.data-copy]': 'invoice()?.status' },
   styles: `
     :host {
       display: flex;
+      flex: 1;
       flex-direction: column;
-      gap: 16px;
+      gap: 14px;
+      box-sizing: border-box;
+      padding: 14px max(24px, (100% - 1680px) / 2) 20px;
+      background: var(--copy, var(--mat-sys-surface-container));
+    }
+
+    /* The paper changes when the invoice is decided. */
+    @media (prefers-reduced-motion: no-preference) {
+      :host {
+        transition: background-color 400ms;
+      }
     }
 
     header {
-      display: grid;
-      gap: 4px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: end;
+      justify-content: space-between;
+      gap: 4px 32px;
     }
 
     .back {
       display: flex;
       align-items: center;
       gap: 6px;
-      justify-self: start;
+      margin-right: max(0px, 100% - 170px);
       border-radius: var(--mat-sys-corner-extra-small);
-      color: var(--mat-sys-primary);
+      color: inherit;
       font: var(--mat-sys-label-large);
       text-decoration: none;
     }
@@ -266,7 +281,9 @@ const notTheLatest = 'The latest version of this invoice could not be loaded.';
 
     h1 {
       margin: 0;
-      font: var(--mat-sys-headline-small);
+      font: 750 32px / 1.15 var(--mat-sys-body-large-font);
+      font-stretch: 115%;
+      letter-spacing: -0.025em;
       overflow-wrap: anywhere;
     }
 
@@ -276,8 +293,12 @@ const notTheLatest = 'The latest version of this invoice could not be loaded.';
       overflow-wrap: anywhere;
     }
 
-    header span:not(:last-child)::after {
-      content: ' · ';
+    header p {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0 20px;
+      padding-bottom: 4px;
+      color: inherit;
     }
 
     /* Only for screen readers. */
@@ -312,7 +333,6 @@ const notTheLatest = 'The latest version of this invoice could not be loaded.';
     }
 
     section {
-      border: 1px solid var(--mat-sys-outline-variant);
       border-radius: var(--mat-sys-corner-large);
       background: var(--mat-sys-surface-container-lowest);
       outline: none;
@@ -320,6 +340,13 @@ const notTheLatest = 'The latest version of this invoice could not be loaded.';
 
     section:focus-visible {
       outline: 2px solid var(--mat-sys-primary);
+    }
+
+    /* Without the colour around them, a line shows where each part ends. */
+    @media (forced-colors: active) {
+      :is(section, app-pdf-pane):not(:focus-visible) {
+        outline: 1px solid;
+      }
     }
 
     .scroll {
@@ -382,7 +409,7 @@ const notTheLatest = 'The latest version of this invoice could not be loaded.';
 
     h2 {
       margin: 0;
-      font: var(--mat-sys-title-medium);
+      font: 700 20px / 1.2 var(--mat-sys-body-large-font);
     }
 
     .actions {
@@ -406,10 +433,19 @@ const notTheLatest = 'The latest version of this invoice could not be loaded.';
       color: var(--mat-sys-error);
     }
 
+    @media (max-width: 719px) {
+      :host {
+        padding-inline: 12px;
+      }
+
+      h1 {
+        font-size: 26px;
+      }
+    }
+
     /* Both panes as high as the window allows; the values scroll next to the PDF. Same width as in PdfPane. */
     @media (min-width: 1200px) {
       :host {
-        height: 100%;
         min-height: 400px;
       }
 
@@ -433,13 +469,13 @@ const notTheLatest = 'The latest version of this invoice could not be loaded.';
       }
 
       .scroll {
-        padding: 16px 20px 20px;
+        padding: 18px 22px 22px;
         overflow-y: auto;
       }
 
       footer {
         position: static;
-        padding: 12px 20px;
+        padding: 12px 22px;
       }
     }
   `,

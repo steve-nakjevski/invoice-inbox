@@ -32,10 +32,18 @@ import { Session } from '../core/session';
     '(document:drop)': 'keepPage($event)',
   },
   styles: `
+    :host {
+      display: flex;
+      flex-direction: column;
+      min-height: 100dvh;
+    }
+
     mat-toolbar {
       gap: 16px;
-      border-bottom: 1px solid var(--mat-sys-outline-variant);
-      background: var(--mat-sys-surface-container-lowest);
+      height: 56px;
+      padding: 0 24px;
+      --mat-toolbar-container-background-color: var(--mat-sys-primary);
+      --mat-toolbar-container-text-color: var(--mat-sys-on-primary);
     }
 
     a {
@@ -46,29 +54,36 @@ import { Session } from '../core/session';
       margin-right: auto;
       border-radius: var(--mat-sys-corner-small);
       color: inherit;
-      font: var(--mat-sys-title-medium);
+      font: 700 18px / 1.2 var(--mat-sys-body-large-font);
+      font-stretch: 112%;
       text-decoration: none;
     }
 
-    a:focus-visible {
-      outline: 2px solid var(--mat-sys-primary);
+    :is(a, button):focus-visible {
+      outline: 2px solid var(--mat-sys-inverse-primary);
       outline-offset: 4px;
+    }
+
+    button:focus-visible {
+      outline-offset: 0;
     }
 
     .email {
       overflow: hidden;
       text-overflow: ellipsis;
-      color: var(--mat-sys-on-surface-variant);
+      color: #ccd3ef;
       font: var(--mat-sys-body-medium);
     }
 
     button {
       flex-shrink: 0;
+      --mat-button-text-state-layer-color: var(--mat-sys-on-primary);
     }
 
     @media (max-width: 479px) {
       mat-toolbar {
         gap: 8px;
+        padding: 0 8px 0 16px;
       }
 
       .email {
@@ -76,30 +91,24 @@ import { Session } from '../core/session';
       }
     }
 
+    /* The pages go from edge to edge, because each has its own paper. */
     main {
-      max-width: 1200px;
-      margin: 0 auto;
-      padding: 32px 16px 48px;
+      display: flex;
+      flex: 1;
+      flex-direction: column;
       outline: none;
     }
 
-    :host(.wide) main {
-      box-sizing: border-box;
-      width: 100%;
-      max-width: 1600px;
-      padding: 20px 16px;
-    }
-
-    /* The page gets the height that is left, so that its parts can scroll on their own. */
+    /*
+     * The page gets the height that is left, so that its parts can scroll on their own. From the same width on
+     * as the two panes of the review page and the PDF in PdfPane.
+     */
     @media (min-width: 1200px) {
       :host(.wide) {
-        display: flex;
-        flex-direction: column;
         height: 100dvh;
       }
 
       :host(.wide) main {
-        flex: 1;
         min-height: 0;
       }
     }
@@ -107,7 +116,7 @@ import { Session } from '../core/session';
 })
 export class Shell {
   protected readonly session = inject(Session);
-  /** For a page with "wide" in the data of its route: the whole window instead of a centred column. */
+  /** For a page with "wide" in the data of its route: as high as the window, so that its parts scroll. */
   protected readonly wide = signal(false);
   private readonly router = inject(Router);
   private readonly snackBar = inject(MatSnackBar);

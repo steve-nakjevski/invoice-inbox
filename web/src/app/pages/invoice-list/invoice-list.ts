@@ -73,55 +73,61 @@ const columns = ['supplier', 'number', 'date', 'total', 'received', 'source'];
     UploadDropZone,
   ],
   template: `
-    <header>
-      <div>
-        <h1>Invoices</h1>
-        <p>Check what was read from each invoice, then approve or reject it.</p>
-      </div>
-      @if (!store.canUploadFiles) {
-        <button
-          matButton="filled"
-          type="button"
-          disabledInteractive
-          [disabled]="adding()"
-          (click)="addSample()"
-        >
-          Add a sample invoice
-        </button>
-      }
-    </header>
+    <div class="cover">
+      <header>
+        <div>
+          <h1>Invoices</h1>
+          <p>Check what was read from each invoice, then approve or reject it.</p>
+        </div>
+        @if (!store.canUploadFiles) {
+          <button
+            matButton="filled"
+            type="button"
+            disabledInteractive
+            [disabled]="adding()"
+            (click)="addSample()"
+          >
+            Add a sample invoice
+          </button>
+        }
+      </header>
 
-    @if (store.canUploadFiles) {
-      <app-upload-drop-zone [disabled]="adding()" (fileChosen)="upload($event)" />
-    }
+      @if (store.canUploadFiles) {
+        <app-upload-drop-zone [disabled]="adding()" (fileChosen)="upload($event)" />
+      }
+    </div>
 
     <section>
-      <div class="bar">
-        <nav
-          mat-tab-nav-bar
-          mat-stretch-tabs="false"
-          disablePagination
-          aria-label="Invoices by status"
-          [tabPanel]="panel"
-        >
-          @for (tab of tabs; track tab) {
-            <a
-              mat-tab-link
-              routerLink="/invoices"
-              [queryParams]="tab === 'needsReview' ? {} : { status: tab }"
-              [active]="tab === status()"
-            >
-              <span class="tab">
-                {{ statusNames[tab] }}
-                @if (counts(); as counts) {
-                  <span class="count">{{ counts[tab] }}</span>
-                }
-              </span>
-            </a>
-          }
-        </nav>
+      <nav
+        mat-tab-nav-bar
+        mat-stretch-tabs="false"
+        disablePagination
+        aria-label="Invoices by status"
+        [tabPanel]="panel"
+      >
+        @for (tab of tabs; track tab) {
+          <a
+            mat-tab-link
+            [attr.data-copy]="tab"
+            routerLink="/invoices"
+            [queryParams]="tab === 'needsReview' ? {} : { status: tab }"
+            [active]="tab === status()"
+          >
+            <span class="tab">
+              {{ statusNames[tab] }}
+              @if (counts(); as counts) {
+                <span class="count">{{ counts[tab] }}</span>
+              }
+            </span>
+          </a>
+        }
+      </nav>
+
+      <mat-tab-nav-panel #panel [attr.data-copy]="status()">
+        <p class="status" role="status">{{ progress() }}</p>
         @if (status() === 'approved') {
           <button
+            class="export"
             matButton="outlined"
             type="button"
             [disabledInteractive]="exporting()"
@@ -131,10 +137,6 @@ const columns = ['supplier', 'number', 'date', 'total', 'received', 'source'];
             {{ exporting() ? 'Preparing…' : 'Export approved (CSV)' }}
           </button>
         }
-      </div>
-
-      <mat-tab-nav-panel #panel>
-        <p class="status" role="status">{{ progress() }}</p>
         @if (invoices(); as invoices) {
           @if (invoices.length > 0) {
             <table
@@ -277,96 +279,167 @@ const columns = ['supplier', 'number', 'date', 'total', 'received', 'source'];
     </section>
   `,
   styles: `
-    header {
+    :host {
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      --side: max(24px, (100% - 1240px) / 2);
+    }
+
+    .cover {
       display: flex;
       flex-wrap: wrap;
-      align-items: end;
+      align-items: center;
+      gap: 24px 48px;
+      padding: 32px var(--side) 28px;
+    }
+
+    header {
+      display: flex;
+      flex: 1 1 420px;
+      flex-wrap: wrap;
+      align-items: center;
       justify-content: space-between;
       gap: 16px;
-      margin-bottom: 24px;
+    }
+
+    app-upload-drop-zone {
+      flex: 0 1 360px;
     }
 
     h1 {
-      margin: 0 0 4px;
-      font: var(--mat-sys-headline-medium);
+      margin: 0 0 10px;
+      font: 750 46px / 1 var(--mat-sys-body-large-font);
+      font-stretch: 115%;
+      letter-spacing: -0.03em;
     }
 
     p {
       margin: 0;
       color: var(--mat-sys-on-surface-variant);
+      font: var(--mat-sys-body-large);
     }
 
     section {
-      margin-top: 24px;
-      border: 1px solid var(--mat-sys-outline-variant);
-      border-radius: var(--mat-sys-corner-large);
-      background: var(--mat-sys-surface-container-lowest);
-      overflow: hidden;
-    }
-
-    .bar {
       display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      padding: 0 16px;
-      border-bottom: 1px solid var(--mat-sys-outline-variant);
+      flex: 1;
+      flex-direction: column;
     }
 
     nav {
+      flex-shrink: 0;
+      padding: 0 var(--side);
+      --mat-tab-container-height: 58px;
       --mat-tab-divider-height: 0;
+      --mat-tab-active-indicator-height: 0;
+    }
+
+    nav a {
+      align-self: end;
+      min-width: 0;
+      height: 46px;
+      padding: 0 18px;
+      border-radius: 9px 9px 0 0;
+      background: var(--copy);
+      --mat-tab-inactive-label-text-color: var(--mat-sys-on-surface);
+      --mat-tab-inactive-hover-label-text-color: var(--mat-sys-on-surface);
+      --mat-tab-inactive-focus-label-text-color: var(--mat-sys-on-surface);
+    }
+
+    nav a + a {
+      margin-left: 6px;
+    }
+
+    nav a[aria-selected='true'] {
+      height: 58px;
+      padding: 0 24px;
+    }
+
+    nav a:focus-visible {
+      outline: 2px solid var(--mat-sys-primary);
+      outline-offset: -4px;
     }
 
     .tab {
       display: flex;
-      align-items: center;
-      gap: 8px;
+      align-items: baseline;
+      gap: 9px;
+      font: 600 15px / 1.2 var(--mat-sys-body-large-font);
+    }
+
+    [aria-selected='true'] .tab {
+      font-size: 18px;
+      font-weight: 700;
     }
 
     .count {
-      min-width: 12px;
-      padding: 2px 6px;
-      border-radius: var(--mat-sys-corner-full);
-      background: var(--mat-sys-surface-container-high);
-      font: var(--mat-sys-label-medium);
+      font-weight: 700;
       font-variant-numeric: tabular-nums;
-      text-align: center;
     }
 
-    [aria-selected='true'] .count {
-      background: var(--mat-sys-primary);
-      color: var(--mat-sys-on-primary);
+    mat-tab-nav-panel {
+      position: relative;
+      display: block;
+      flex: 1;
+      box-sizing: border-box;
+      padding: 20px var(--side) 48px;
+      background: var(--copy);
     }
 
+    @media (prefers-reduced-motion: no-preference) {
+      mat-tab-nav-panel {
+        transition: background-color 250ms;
+      }
+    }
+
+    /* In line with the tabs. */
+    .export {
+      position: absolute;
+      right: var(--side);
+      bottom: calc(100% + 10px);
+    }
+
+    /* Every row is a sheet of its own. */
     table {
-      --mat-table-row-item-outline-color: var(--mat-sys-outline-variant);
       width: 100%;
+      border-collapse: separate;
+      border-spacing: 0 6px;
       background: transparent;
+      --mat-table-header-container-height: 32px;
     }
 
     th {
-      color: var(--mat-sys-on-surface-variant);
-      font: var(--mat-sys-label-medium);
+      border: 0;
+      color: var(--mat-sys-on-surface);
+      font: 600 14px / 1.2 var(--mat-sys-body-large-font);
       white-space: nowrap;
     }
 
     td {
       padding-block: 14px;
-      color: var(--mat-sys-on-surface-variant);
+      border: 0;
+      background: var(--mat-sys-surface);
+      font-size: 15px;
       font-variant-numeric: tabular-nums;
       white-space: nowrap;
     }
 
+    td:first-child {
+      border-radius: 4px 0 0 4px;
+    }
+
+    td:last-child {
+      border-radius: 0 4px 4px 0;
+    }
+
     .row {
+      height: 56px;
+      border-radius: 4px;
       cursor: pointer;
     }
 
-    .row:hover {
-      background: var(--mat-sys-surface-container-low);
-    }
-
-    .row:last-child td {
-      border-bottom: 0;
+    .row:is(:hover, :has(.name a:focus-visible)) {
+      outline: 2px solid var(--mat-sys-primary);
     }
 
     .supplier,
@@ -387,14 +460,14 @@ const columns = ['supplier', 'number', 'date', 'total', 'received', 'source'];
 
     .name a {
       border-radius: var(--mat-sys-corner-extra-small);
-      color: var(--mat-sys-on-surface);
-      font: var(--mat-sys-title-small);
+      color: inherit;
+      font: 650 17px / 1.3 var(--mat-sys-body-large-font);
       text-decoration: none;
     }
 
     .name a.file {
-      color: var(--mat-sys-on-surface-variant);
-      font: var(--mat-sys-body-medium);
+      font-size: 15px;
+      font-weight: 500;
     }
 
     .name a:focus-visible {
@@ -406,12 +479,13 @@ const columns = ['supplier', 'number', 'date', 'total', 'received', 'source'];
       display: flex;
       gap: 6px;
       margin-top: 4px;
-      font: var(--mat-sys-body-small);
+      font-size: 14px;
     }
 
     /* Under the name, not under the spinner. */
     .reading {
       padding-left: 28px;
+      color: var(--mat-sys-on-surface-variant);
     }
 
     .reason {
@@ -431,13 +505,19 @@ const columns = ['supplier', 'number', 'date', 'total', 'received', 'source'];
       text-align: right;
     }
 
-    td.total {
-      color: var(--mat-sys-on-surface);
-      font-weight: 500;
+    /* Above the amounts, not above the currencies. */
+    th.total {
+      padding-right: calc(16px + 4.5ch);
     }
 
-    .unread td.total {
-      color: inherit;
+    td.total {
+      font-size: 18px;
+      font-weight: 700;
+    }
+
+    .unread .total {
+      padding-right: calc(16px + 4.5ch);
+      font-size: 15px;
       font-weight: 400;
     }
 
@@ -445,7 +525,9 @@ const columns = ['supplier', 'number', 'date', 'total', 'received', 'source'];
       display: inline-block;
       width: 4ch;
       color: var(--mat-sys-on-surface-variant);
-      font-weight: 400;
+      font-size: 14px;
+      font-weight: 500;
+      text-align: left;
     }
 
     .actions {
@@ -457,14 +539,16 @@ const columns = ['supplier', 'number', 'date', 'total', 'received', 'source'];
       justify-items: center;
       gap: 8px;
       padding: 72px 24px;
-      color: var(--mat-sys-on-surface-variant);
       text-align: center;
+    }
+
+    .message p {
+      color: inherit;
     }
 
     h2 {
       margin: 0;
-      color: var(--mat-sys-on-surface);
-      font: var(--mat-sys-title-medium);
+      font: 700 22px / 1.2 var(--mat-sys-body-large-font);
     }
 
     /* Only for screen readers. */
@@ -473,21 +557,54 @@ const columns = ['supplier', 'number', 'date', 'total', 'received', 'source'];
       clip-path: inset(50%);
     }
 
+    /* Without the colours of the paper, lines show where a tab, the paper and a row end. */
+    @media (forced-colors: active) {
+      nav a {
+        border: 1px solid;
+        border-bottom: 0;
+      }
+
+      nav a[aria-selected='true'] {
+        border-width: 4px 1px 0;
+      }
+
+      mat-tab-nav-panel {
+        border-top: 1px solid;
+      }
+
+      .row {
+        outline: 1px solid;
+      }
+    }
+
+    /* With high counts there is no room next to the tabs: on the paper, above the rows. */
+    @media (max-width: 1099px) {
+      .export {
+        position: relative;
+        right: auto;
+        bottom: auto;
+        margin-bottom: 8px;
+      }
+    }
+
     @media (max-width: 959px) {
       th,
       td {
         padding-inline: 8px;
       }
 
-      .bar {
-        padding: 0 4px;
+      th.total,
+      .unread .total {
+        padding-right: calc(8px + 4.5ch);
       }
 
-      .bar button {
-        margin: 8px 12px;
+      .name a,
+      td.total {
+        font-size: 16px;
       }
 
-      nav a {
+      nav a,
+      nav a[aria-selected='true'] {
         padding: 0 12px;
       }
 
@@ -513,22 +630,62 @@ const columns = ['supplier', 'number', 'date', 'total', 'received', 'source'];
     }
 
     @media (max-width: 719px) {
-      nav {
-        flex: 1 0 100%;
+      :host {
+        --side: 16px;
       }
 
-      nav a {
+      .cover {
+        padding-block: 24px;
+      }
+
+      app-upload-drop-zone {
+        flex: 1 1 100%;
+      }
+
+      h1 {
+        font-size: 38px;
+      }
+
+      nav {
+        --mat-tab-container-height: 68px;
+      }
+
+      nav a,
+      nav a[aria-selected='true'] {
         flex: 1 1 auto;
-        min-width: 0;
-        height: 64px;
+        height: 58px;
         padding: 0 4px;
       }
 
-      .tab {
+      nav a + a {
+        margin-left: 3px;
+      }
+
+      nav a[aria-selected='true'] {
+        height: 68px;
+      }
+
+      .tab,
+      [aria-selected='true'] .tab {
         flex-direction: column-reverse;
+        align-items: center;
         gap: 4px;
-        font: var(--mat-sys-label-medium);
+        font-size: 13px;
         white-space: normal;
+      }
+
+      .count {
+        font-size: 18px;
+      }
+
+      @media (max-width: 379px) {
+        nav a .tab {
+          font-stretch: 84%;
+        }
+      }
+
+      mat-tab-nav-panel {
+        padding-top: 16px;
       }
 
       /* Each row becomes a short entry of two lines. A grid also makes blocks of its thead and tbody. */
@@ -546,6 +703,10 @@ const columns = ['supplier', 'number', 'date', 'total', 'received', 'source'];
       .mat-mdc-header-row,
       .unread :is(.number, .date, .total) {
         position: absolute;
+        left: 0;
+        width: 1px;
+        padding: 0;
+        overflow: hidden;
         clip-path: inset(50%);
       }
 
@@ -555,17 +716,13 @@ const columns = ['supplier', 'number', 'date', 'total', 'received', 'source'];
         grid-template-columns: minmax(0, 1fr) auto;
         gap: 4px 16px;
         height: auto;
+        margin-bottom: 6px;
         padding: 14px 16px;
-        border-bottom: 1px solid var(--mat-sys-outline-variant);
-      }
-
-      .row:last-child {
-        border-bottom: 0;
+        background: var(--mat-sys-surface);
       }
 
       td {
         padding: 0;
-        border: 0;
       }
 
       /* The name goes above the number, the note below it. */

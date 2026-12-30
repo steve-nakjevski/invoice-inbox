@@ -50,8 +50,8 @@ import { MatSnackBar } from '@angular/material/snack-bar';
       display: flex;
       align-items: center;
       gap: 16px;
-      padding: 20px 24px;
-      border: 1px dashed var(--mat-sys-outline);
+      padding: 16px 24px 16px 20px;
+      border: 1.5px dashed var(--mat-sys-primary);
       border-radius: var(--mat-sys-corner-large);
       background: var(--mat-sys-surface-container-lowest);
       cursor: pointer;
@@ -60,12 +60,12 @@ import { MatSnackBar } from '@angular/material/snack-bar';
         border-color 150ms;
     }
 
-    label:hover,
-    .dragging {
-      border-color: var(--mat-sys-primary);
+    label:not(.disabled, .dragging):hover {
+      background: var(--mat-sys-surface-container);
     }
 
-    .dragging {
+    label.dragging {
+      border-style: solid;
       background: var(--mat-sys-primary-container);
     }
 
@@ -91,11 +91,8 @@ import { MatSnackBar } from '@angular/material/snack-bar';
       display: grid;
       flex-shrink: 0;
       place-items: center;
-      width: 48px;
-      height: 48px;
-      border-radius: var(--mat-sys-corner-full);
-      background: var(--mat-sys-primary-container);
-      color: var(--mat-sys-on-primary-container);
+      width: 32px;
+      height: 32px;
     }
 
     path {
@@ -112,11 +109,12 @@ import { MatSnackBar } from '@angular/material/snack-bar';
     }
 
     .title {
-      font: var(--mat-sys-title-medium);
+      font: 650 16px / 1.4 var(--mat-sys-body-large-font);
     }
 
     .browse {
-      color: var(--mat-sys-primary);
+      text-decoration: underline;
+      text-underline-offset: 3px;
     }
 
     .hint {

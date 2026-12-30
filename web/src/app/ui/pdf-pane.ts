@@ -25,7 +25,6 @@ import { InvoiceStore } from '../core/invoice-store';
       display: flex;
       flex-direction: column;
       min-height: 0;
-      border: 1px solid var(--mat-sys-outline-variant);
       border-radius: var(--mat-sys-corner-large);
       background: var(--mat-sys-surface-container-lowest);
       overflow: hidden;
@@ -63,7 +62,6 @@ import { InvoiceStore } from '../core/invoice-store';
       flex: 1;
       min-height: 0;
       border: 0;
-      border-top: 1px solid var(--mat-sys-outline-variant);
     }
   `,
 })

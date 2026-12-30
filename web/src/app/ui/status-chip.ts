@@ -9,35 +9,18 @@ export const statusNames: Record<InvoiceStatus, string> = {
   rejected: 'Rejected',
 };
 
-/** The status of an invoice as a small label. */
+/** The status of an invoice, as if stamped on it. */
 @Component({
   selector: 'app-status-chip',
   template: '{{ names[status()] }}',
-  host: { '[class]': 'status()' },
   styles: `
     :host {
       display: inline-block;
-      padding: 4px 10px;
-      border-radius: var(--mat-sys-corner-full);
-      background: var(--mat-sys-surface-container-high);
-      color: var(--mat-sys-on-surface-variant);
-      font: var(--mat-sys-label-medium);
+      padding: 2px 9px;
+      border: 2px solid currentColor;
+      border-radius: var(--mat-sys-corner-small);
+      font: 700 15px / 1.3 var(--mat-sys-body-large-font);
       white-space: nowrap;
-    }
-
-    :host(.needsReview) {
-      background: var(--mat-sys-primary-container);
-      color: var(--mat-sys-on-primary-container);
-    }
-
-    :host(.failed) {
-      background: var(--mat-sys-error-container);
-      color: var(--mat-sys-on-error-container);
-    }
-
-    :host(.approved) {
-      background: var(--mat-sys-primary);
-      color: var(--mat-sys-on-primary);
     }
   `,
 })
