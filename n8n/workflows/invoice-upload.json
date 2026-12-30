@@ -1,0 +1,28 @@
+{
+  "id": "invoice-upload",
+  "name": "Invoice upload",
+  "nodes": [
+    {
+      "id": "receive-invoice",
+      "name": "Receive invoice",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [0, 0],
+      "webhookId": "invoice-upload",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "invoice-upload",
+        "authentication": "headerAuth",
+        "responseMode": "onReceived",
+        "options": {
+          "responseCode": { "values": { "responseCode": "customCode", "customCode": 202 } }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": { "id": "reader-key", "name": "Reader key" }
+      }
+    }
+  ],
+  "connections": {},
+  "settings": { "executionOrder": "v1" }
+}

@@ -1,0 +1,16 @@
+{
+  "id": "invoice-mailbox",
+  "name": "Invoice mailbox",
+  "nodes": [
+    {
+      "id": "placeholder",
+      "name": "Placeholder",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [0, 0],
+      "parameters": { "inputSource": "passthrough" }
+    }
+  ],
+  "connections": {},
+  "settings": { "executionOrder": "v1" }
+}
