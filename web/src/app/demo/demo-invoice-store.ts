@@ -8,7 +8,10 @@ import {
   InvoiceList,
   InvoiceStatus,
   InvoiceSummary,
+  InvoiceView,
   StoreError,
+  Waiting,
+  worstLevel,
 } from '../core/models';
 import { approvedInvoicesCsv } from './demo-csv';
 import {
@@ -21,7 +24,8 @@ import {
 } from './demo-data';
 import { checkInvoice, cleanFields, fieldErrors, tidy } from './invoice-checks';
 
-const storageKey = 'invoice-inbox-demo-v1';
+const storageKey = 'invoice-inbox-demo-v2';
+const oldStorageKey = 'invoice-inbox-demo-v1';
 /** How long it looks as if an invoice was being read. */
 const readingMs = 2_000;
 
@@ -47,18 +51,19 @@ export class DemoInvoiceStore extends InvoiceStore implements OnDestroy {
     this.stopTimers();
   }
 
-  override list(status: InvoiceStatus): Observable<InvoiceList> {
+  override list(view: InvoiceView): Observable<InvoiceList> {
     return defer(() => {
       const invoices = this.read();
       const counts = { processing: 0, needsReview: 0, approved: 0, rejected: 0, failed: 0 };
       for (const invoice of invoices) {
         counts[invoice.status]++;
       }
-      const items = invoices
-        .filter((invoice) => invoice.status === status)
-        .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
-        .map(summary);
-      return of({ items, counts });
+      const newest = invoices.map((invoice) => summary(invoice, invoices)).sort(newestFirst);
+      const having = (status: InvoiceStatus) => newest.filter((item) => item.status === status);
+      const waiting = having('needsReview').sort((a, b) => urgency(a) - urgency(b));
+      const items =
+        view === 'open' ? [...waiting, ...having('failed'), ...having('processing')] : having(view);
+      return of({ items, counts, waiting: inShort(waiting) });
     });
   }
 
@@ -80,8 +85,9 @@ export class DemoInvoiceStore extends InvoiceStore implements OnDestroy {
         throw new StoreError('conflict', 'All sample invoices are already added.');
       }
       const added = sample(extraSample, new Date().toISOString());
-      this.write([...invoices, added]);
-      return of(summary(added));
+      const after = [...invoices, added];
+      this.write(after);
+      return of(summary(added, after));
     });
   }
 
@@ -204,6 +210,7 @@ export class DemoInvoiceStore extends InvoiceStore implements OnDestroy {
 
   private write(invoices: StoredInvoice[]): void {
     try {
+      localStorage.removeItem(oldStorageKey);
       localStorage.setItem(storageKey, JSON.stringify(invoices));
       this.memory = null;
     } catch {
@@ -276,7 +283,34 @@ function requireFailed(invoice: StoredInvoice, message: string): void {
   }
 }
 
-function summary(invoice: StoredInvoice): InvoiceSummary {
+function newestFirst(a: InvoiceSummary, b: InvoiceSummary): number {
+  return Date.parse(b.createdAt) - Date.parse(a.createdAt) || (a.id < b.id ? -1 : 1);
+}
+
+/** The place in the order of the invoices to review. Notes do not count: nothing is wrong. */
+function urgency({ problems }: InvoiceSummary): number {
+  const level = worstLevel(problems);
+  return level === 'blocking' ? 0 : level === 'warning' ? 1 : 2;
+}
+
+/** @param waiting The invoices to review, in their order. */
+function inShort(waiting: InvoiceSummary[]): Waiting {
+  const cents = new Map<string, number>();
+  for (const { currency, total } of waiting) {
+    if (currency !== null && total !== null) {
+      cents.set(currency, (cents.get(currency) ?? 0) + Math.round(total * 100));
+    }
+  }
+  return {
+    withProblems: waiting.filter((invoice) => urgency(invoice) < 2).length,
+    totals: [...cents.keys()]
+      .sort()
+      .map((currency) => ({ currency, total: cents.get(currency)! / 100 })),
+    firstId: waiting[0]?.id ?? null,
+  };
+}
+
+function summary(invoice: StoredInvoice, invoices: StoredInvoice[]): InvoiceSummary {
   const { id, status, source, originalFileName, supplierName, invoiceNumber } = invoice;
   const { invoiceDate, currency, total, createdAt, failureReason } = invoice;
   return {
@@ -292,23 +326,22 @@ function summary(invoice: StoredInvoice): InvoiceSummary {
     createdAt,
     failureReason,
     canRetry: status === 'failed',
+    problems: status === 'needsReview' ? checkInvoice(invoice, contextOf(invoice, invoices)) : [],
   };
 }
 
 function detail(invoice: StoredInvoice, invoices: StoredInvoice[]): InvoiceDetail {
   const { dueDate, lines, subtotal, tax, enteredByHand, version } = invoice;
   const inReview = invoice.status === 'needsReview';
-  const context = contextOf(invoice, invoices);
-  const problems = inReview ? checkInvoice(invoice, context) : [];
+  const short = summary(invoice, invoices);
   return {
-    ...summary(invoice),
+    ...short,
     dueDate,
     lines: structuredClone(lines),
     subtotal,
     tax,
-    problems,
-    canApprove: inReview && !problems.some((problem) => problem.blocksApproval),
-    needsDuplicateConfirmation: inReview && context.duplicateOfApproved,
+    canApprove: inReview && worstLevel(short.problems) !== 'blocking',
+    needsDuplicateConfirmation: inReview && contextOf(invoice, invoices).duplicateOfApproved,
     enteredByHand,
     version,
   };

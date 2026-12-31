@@ -12,6 +12,7 @@ public class InvoiceCheckerTests
     {
         RespectRequiredConstructorParameters = true,
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase, allowIntegerValues: false) },
     };
 
     private static readonly IReadOnlyList<CheckCase> Cases = JsonSerializer.Deserialize<List<CheckCase>>(
@@ -34,7 +35,7 @@ public class InvoiceCheckerTests
     public void CaseFile_HasAtLeastThirtyFiveCases() => Assert.True(Cases.Count >= 35, $"Only {Cases.Count} cases.");
 
     [Fact]
-    public void Check_PrintsAmountsWithADot_UnderAGermanCulture()
+    public void Check_PrintsAmountsWithCommasAndADot_UnderAGermanCulture()
     {
         var fields = new InvoiceFields("Blue Harbor Supplies", "BH-1001", new DateOnly(2026, 11, 2), null, "EUR",
             [new LineFields("Copy paper", 3m, 416.5m, 1250.5m)], Subtotal: 1250.5m, Tax: null, Total: 1300.5m);
@@ -47,8 +48,8 @@ public class InvoiceCheckerTests
 
             Assert.Equal(
                 [
-                    "Line 1: quantity × unit price is 1249.50, but the amount says 1250.50.",
-                    "Subtotal plus tax is 1250.50, but the total says 1300.50.",
+                    "Quantity × unit price is 1,249.50, but the amount says 1,250.50.",
+                    "Subtotal plus tax is 1,250.50, but the total says 1,300.50.",
                 ],
                 problems.Select(p => p.Message).Order(StringComparer.Ordinal));
         }
@@ -56,6 +57,24 @@ public class InvoiceCheckerTests
         {
             CultureInfo.CurrentCulture = culture;
         }
+    }
+
+    [Theory]
+    [InlineData(1, "3.35", "1.65")]
+    [InlineData(-1, "-3.35", "1.65")]
+    public void Check_RoundsAmountsHalfAwayFromZero_AndTakesTheDifferenceOfTheRoundedOnes(int sign, string shown, string difference)
+    {
+        // 3 × 1.115 is 3.345.
+        var amount = 5m * sign;
+        var fields = new InvoiceFields("Blue Harbor Supplies", "BH-1001", new DateOnly(2026, 11, 2), null, "EUR",
+            [new LineFields("Copy paper", 3m * sign, 1.115m, amount)], Subtotal: null, Tax: null, Total: amount);
+
+        var problem = Assert.Single(InvoiceChecker.Check(fields, new CheckContext(true, false, false)));
+
+        Assert.Equal(
+            new ProblemSum(decimal.Parse(shown, CultureInfo.InvariantCulture), amount, decimal.Parse(difference, CultureInfo.InvariantCulture)),
+            problem.Sum);
+        Assert.StartsWith($"Quantity × unit price is {shown}, ", problem.Message, StringComparison.Ordinal);
     }
 
     private static IEnumerable<Problem> InAnyOrder(IEnumerable<Problem> problems) =>

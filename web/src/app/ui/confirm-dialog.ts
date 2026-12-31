@@ -8,9 +8,11 @@ export interface Question {
   text: string;
   /** The button that goes ahead. */
   yes: string;
+  /** The button that changes nothing. */
+  no?: string;
 }
 
-/** Asks before something that cannot be taken back. "Cancel" gets the focus, and closing the dialog counts as no. */
+/** Asks before something that cannot be taken back. The "no" gets the focus, and closing the dialog counts as no. */
 export function ask(dialog: MatDialog, question: Question): Observable<boolean> {
   return dialog
     .open<ConfirmDialog, Question, boolean>(ConfirmDialog, {
@@ -31,8 +33,10 @@ export function ask(dialog: MatDialog, question: Question): Observable<boolean> 
     <h2 mat-dialog-title>{{ question.title }}</h2>
     <mat-dialog-content id="confirm-text">{{ question.text }}</mat-dialog-content>
     <mat-dialog-actions align="end">
-      <button matButton type="button" class="no" mat-dialog-close>Cancel</button>
-      <button matButton="filled" type="button" class="yes" [mat-dialog-close]="true">
+      <button matButton type="button" class="no" mat-dialog-close>
+        {{ question.no ?? 'Cancel' }}
+      </button>
+      <button matButton="filled" type="button" [mat-dialog-close]="true">
         {{ question.yes }}
       </button>
     </mat-dialog-actions>
@@ -44,13 +48,7 @@ export function ask(dialog: MatDialog, question: Question): Observable<boolean> 
 
     mat-dialog-actions {
       gap: 8px;
-      padding: 8px 24px 20px;
-    }
-
-    .yes {
-      --mat-button-filled-container-color: var(--mat-sys-error);
-      --mat-button-filled-label-text-color: var(--mat-sys-on-error);
-      --mat-button-filled-state-layer-color: var(--mat-sys-on-error);
+      padding: 16px 24px 20px;
     }
   `,
 })

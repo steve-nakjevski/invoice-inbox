@@ -56,8 +56,9 @@ describe('HttpInvoiceStore', () => {
     expect(await result).toEqual(answer);
   }
 
-  it('list() asks for the invoices of one status', async () => {
-    await answered(store.list('failed'), 'GET', '/api/invoices?status=failed');
+  it('list() asks for the invoices of one view', async () => {
+    await answered(store.list('open'), 'GET', '/api/invoices?status=open');
+    await answered(store.list('approved'), 'GET', '/api/invoices?status=approved');
   });
 
   it('get() asks for one invoice and keeps the id inside its part of the address', async () => {
@@ -220,7 +221,14 @@ describe('HttpInvoiceStore', () => {
 
     it('409 with problems is "blocked"', async () => {
       const problems: Problem[] = [
-        { code: 'missingField', field: 'total', message: 'No total.', blocksApproval: true },
+        {
+          code: 'missingField',
+          field: 'total',
+          level: 'blocking',
+          title: 'Total is missing',
+          message: 'Type in the total shown on the PDF.',
+          sum: null,
+        },
       ];
       const error = await failure(approve(), 409, {
         title: 'Fix the highlighted problems first.',
@@ -304,7 +312,7 @@ describe('HttpInvoiceStore', () => {
     it('401 is "signedOut", forgets the session and goes to /sign-in', async () => {
       const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
 
-      const error = await failure(store.list('needsReview'), 401);
+      const error = await failure(store.list('open'), 401);
 
       expect(error.kind).toBe('signedOut');
       expect(error.message).toBe('You are signed out. Sign in again.');

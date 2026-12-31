@@ -64,6 +64,7 @@ public class RetryTests(ApiFactory factory)
         var invoice = await ReadAsync<InvoiceSummaryDto>(response);
         Assert.Equal(InvoiceStatus.NeedsReview, invoice.Status);
         Assert.Equal("Blue Harbor Supplies", invoice.SupplierName);
+        Assert.Equal("unknownSupplier", Assert.Single(invoice.Problems).Code);
     }
 
     [Fact]
@@ -103,7 +104,7 @@ public class RetryTests(ApiFactory factory)
         var id = await factory.NewProcessingAsync();
         factory.Clock.Advance(TimeSpan.FromMinutes(6));
         var list = await client.GetFromJsonAsync<InvoiceListDto>(
-            "/api/invoices?status=processing", ApiFactory.Json, Cancellation);
+            "/api/invoices?status=open", ApiFactory.Json, Cancellation);
         Assert.True(Assert.Single(list!.Items).CanRetry);
 
         using var response = await RetryAsync(client, id);

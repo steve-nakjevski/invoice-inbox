@@ -1,7 +1,7 @@
 // Used only by the public demo, which has no server. The API is the source of truth.
 // Both run the same cases from testing/check-cases.json, but these cover checkInvoice only.
 // The field limits and the cleaning are a copy of the API's rules: change them together.
-import { InvoiceFields, Problem } from '../core/models';
+import { InvoiceFields, Problem, ProblemLevel } from '../core/models';
 
 export function checkInvoice(
   fields: InvoiceFields,
@@ -16,25 +16,30 @@ export function checkInvoice(
 }
 
 function checkRequired(fields: InvoiceFields, problems: Problem[]): void {
-  const require = (present: boolean, field: string, message: string) => {
+  const require = (present: boolean, field: string, title: string, message: string) => {
     if (!present) {
-      problems.push({ code: 'missingField', field, message, blocksApproval: true });
+      problems.push({ code: 'missingField', field, level: 'blocking', title, message, sum: null });
     }
   };
+  const onPdf = (what: string) => `Type in the ${what} shown on the PDF.`;
 
-  require(hasText(fields.supplierName), 'supplierName', 'Supplier is missing.');
-  require(hasText(fields.invoiceNumber), 'invoiceNumber', 'Invoice number is missing.');
-  require(fields.invoiceDate !== null, 'invoiceDate', 'Invoice date is missing.');
-  require(hasText(fields.currency), 'currency', 'Currency is missing.');
-  require(fields.total !== null, 'total', 'Total is missing.');
-  require(fields.lines.length > 0, 'lines', 'Add at least one line.');
+  require(hasText(fields.supplierName), 'supplierName', 'Supplier is missing', onPdf('supplier'));
+  require(hasText(fields.invoiceNumber), 'invoiceNumber', 'Invoice number is missing', onPdf(
+    'number',
+  ));
+  require(fields.invoiceDate !== null, 'invoiceDate', 'Invoice date is missing', onPdf('date'));
+  require(hasText(fields.currency), 'currency', 'Currency is missing', onPdf('currency'));
+  require(fields.total !== null, 'total', 'Total is missing', onPdf('total'));
+  require(fields.lines.length > 0, 'lines', 'Lines are missing', 'Add at least one line.');
 
   fields.lines.forEach((line, i) => {
-    const number = i + 1;
+    const start = `Line ${i + 1}`;
     require(hasText(
       line.description,
-    ), `lines[${i}].description`, `Line ${number}: description is missing.`);
-    require(line.amount !== null, `lines[${i}].amount`, `Line ${number}: amount is missing.`);
+    ), `lines[${i}].description`, `${start}: description is missing`, onPdf('description'));
+    require(line.amount !== null, `lines[${i}].amount`, `${start}: amount is missing`, onPdf(
+      'amount',
+    ));
   });
 }
 
@@ -50,9 +55,15 @@ function checkTotals(fields: InvoiceFields, problems: Problem[]): void {
   const linesMatchSubtotal = subtotal === null || matches(sum, subtotal);
   const linesProblem = linesMatchSubtotal
     ? null
-    : totalsMismatch(
+    : mismatch(
+        'totalsMismatch',
         'subtotal',
-        `Lines add up to ${money(sum)}, but the subtotal says ${money(subtotal)}.`,
+        'blocking',
+        "Subtotal doesn't add up",
+        'Lines add up to',
+        sum,
+        'subtotal',
+        subtotal,
       );
 
   if (total === null) {
@@ -77,8 +88,10 @@ function checkTotals(fields: InvoiceFields, problems: Problem[]): void {
     problems.push({
       code: 'taxIncluded',
       field: 'tax',
+      level: 'note',
+      title: 'Prices include tax',
       message: `The line amounts already include the tax of ${money(tax)}.`,
-      blocksApproval: false,
+      sum: null,
     });
     return;
   }
@@ -90,7 +103,16 @@ function checkTotals(fields: InvoiceFields, problems: Problem[]): void {
   if (!totalMatches) {
     const start = subtotal === null ? 'Lines plus tax come to' : 'Subtotal plus tax is';
     problems.push(
-      totalsMismatch('total', `${start} ${money(expected)}, but the total says ${money(total)}.`),
+      mismatch(
+        'totalsMismatch',
+        'total',
+        'blocking',
+        "Total doesn't add up",
+        start,
+        expected,
+        'total',
+        total,
+      ),
     );
   }
 }
@@ -103,12 +125,18 @@ function checkLineProducts(fields: InvoiceFields, problems: Problem[]): void {
 
     const product = quantity * unitPrice;
     if (!productMatches(product, amount)) {
-      problems.push({
-        code: 'lineMismatch',
-        field: `lines[${i}].amount`,
-        message: `Line ${i + 1}: quantity × unit price is ${money(product)}, but the amount says ${money(amount)}.`,
-        blocksApproval: false,
-      });
+      problems.push(
+        mismatch(
+          'lineMismatch',
+          `lines[${i}].amount`,
+          'warning',
+          `Line ${i + 1} doesn't add up`,
+          'Quantity × unit price is',
+          product,
+          'amount',
+          amount,
+        ),
+      );
     }
   });
 }
@@ -124,13 +152,15 @@ function checkSupplier(
 
   if (context.duplicateExists && hasText(fields.invoiceNumber)) {
     const message = context.duplicateOfApproved
-      ? 'An approved invoice from this supplier already has this number. Approving this one needs a second confirmation.'
+      ? 'An approved invoice from this supplier already has this number.'
       : 'Another invoice from this supplier already has this number.';
     problems.push({
       code: 'duplicateInvoice',
       field: 'invoiceNumber',
+      level: 'warning',
+      title: 'Possible duplicate',
       message,
-      blocksApproval: false,
+      sum: null,
     });
   }
 
@@ -138,14 +168,36 @@ function checkSupplier(
     problems.push({
       code: 'unknownSupplier',
       field: 'supplierName',
-      message: 'New supplier: no approved invoice from it yet.',
-      blocksApproval: false,
+      level: 'note',
+      title: 'New supplier',
+      message: 'No approved invoice from it yet.',
+      sum: null,
     });
   }
 }
 
-function totalsMismatch(field: string, message: string): Problem {
-  return { code: 'totalsMismatch', field, message, blocksApproval: true };
+/**
+ * @param start How the message starts, up to the expected amount.
+ * @param statedBy The name of the amount on the invoice that says something else.
+ */
+function mismatch(
+  code: 'totalsMismatch' | 'lineMismatch',
+  field: string,
+  level: ProblemLevel,
+  title: string,
+  start: string,
+  expected: number,
+  statedBy: string,
+  stated: number,
+): Problem {
+  // The difference is that of the amounts as they are shown.
+  const sum = {
+    expected: roundHalfAway(expected, 2),
+    stated: roundHalfAway(stated, 2),
+    difference: Math.abs(cents(expected) - cents(stated)) / 100,
+  };
+  const message = `${start} ${money(expected)}, but the ${statedBy} says ${money(stated)}.`;
+  return { code, field, level, title, message, sum };
 }
 
 function hasText(value: string | null): boolean {
@@ -154,7 +206,7 @@ function hasText(value: string | null): boolean {
 
 // Money amounts have at most two decimals, so they are compared in whole cents.
 function matches(a: number, b: number): boolean {
-  return Math.abs(Math.round(a * 100) - Math.round(b * 100)) <= 1;
+  return Math.abs(cents(a) - cents(b)) <= 1;
 }
 
 // A product can have more decimals and is not rounded first. The allowance, which grows with the
@@ -164,8 +216,18 @@ function productMatches(product: number, amount: number): boolean {
   return Math.abs(product - amount) <= 0.01 + allowance;
 }
 
+const moneyFormat = new Intl.NumberFormat('en-US', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
 function money(value: number): string {
-  return roundHalfAway(value, 2).toFixed(2);
+  return moneyFormat.format(roundHalfAway(value, 2));
+}
+
+/** The amount, rounded as it is shown, in whole cents. */
+function cents(value: number): number {
+  return Math.round(roundHalfAway(value, 2) * 100);
 }
 
 const moneyMax = 999_999_999.99;

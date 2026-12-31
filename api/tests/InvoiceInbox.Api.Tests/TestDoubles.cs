@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Data.Common;
 using System.Net;
 using InvoiceInbox.Api.Data;
 using Microsoft.EntityFrameworkCore;
@@ -41,6 +42,23 @@ internal sealed class SaveTogether(int count) : SaveChangesInterceptor
         }
 
         return result;
+    }
+}
+
+/// <summary>Counts the queries sent to the database.</summary>
+internal sealed class QueryCounter : DbCommandInterceptor
+{
+    private int _count;
+
+    public int Count => _count;
+
+    public void Reset() => _count = 0;
+
+    public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+        DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
+    {
+        Interlocked.Increment(ref _count);
+        return ValueTask.FromResult(result);
     }
 }
 

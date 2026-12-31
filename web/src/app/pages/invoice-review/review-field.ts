@@ -1,9 +1,7 @@
 import { Component, computed, input } from '@angular/core';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
-import { ErrorStateMatcher } from '@angular/material/core';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatInputModule } from '@angular/material/input';
-import { Note, ProblemNote } from '../../ui/problem-note';
+import { worstLevel } from '../../core/models';
+import { Note, noteAtField, ProblemNote } from '../../ui/problem-note';
 import { changesOf, dateMax, dateMin, ProblemsByControl, refusalOf, refuse } from './invoice-form';
 
 const halfDate = 'Enter the whole date, or clear it.';
@@ -12,142 +10,190 @@ let fields = 0;
 /** One value of the invoice: its label, its input, and under it what is wrong with it. */
 @Component({
   selector: 'app-review-field',
-  imports: [MatFormFieldModule, MatInputModule, ProblemNote, ReactiveFormsModule],
+  imports: [ProblemNote, ReactiveFormsModule],
   template: `
-    <label [for]="id">{{ label() }}</label>
-    <mat-form-field appearance="fill" subscriptSizing="dynamic">
-      @switch (kind()) {
-        @case ('long') {
-          <textarea
-            matInput
-            rows="1"
-            [id]="id"
-            [formControl]="control()"
-            [readonly]="locked()"
-            [errorStateMatcher]="matcher"
-            [aria-describedby]="notesId"
-          ></textarea>
-        }
-        @case ('date') {
-          <input
-            matInput
-            type="date"
-            [id]="id"
-            [min]="dateMin"
-            [max]="dateMax"
-            [formControl]="control()"
-            [readonly]="locked()"
-            [errorStateMatcher]="matcher"
-            [aria-describedby]="notesId"
-            (blur)="checkDate($event)"
-          />
-        }
-        @default {
-          <input
-            matInput
-            autocomplete="off"
-            [id]="id"
-            [attr.inputmode]="kind() === 'number' ? 'decimal' : null"
-            [formControl]="control()"
-            [readonly]="locked()"
-            [errorStateMatcher]="matcher"
-            [aria-describedby]="notesId"
-          />
-        }
+    <div class="label">
+      <label [for]="id">{{ label() }}</label>
+      @if (isNew(); as supplier) {
+        &ngsp;<span class="new" [id]="newId">{{ supplier.title }}</span>
       }
-    </mat-form-field>
-    <!-- Read out with the field. When they change, the summary above the form says so. -->
+    </div>
+    @switch (decided() && kind() === 'date' ? 'text' : kind()) {
+      @case ('long') {
+        <textarea
+          class="input"
+          rows="1"
+          [id]="id"
+          [formControl]="control()"
+          [readonly]="locked()"
+          [attr.aria-invalid]="mark() === 'blocking'"
+          [attr.aria-describedby]="describedBy()"
+        ></textarea>
+      }
+      @case ('date') {
+        <input
+          class="input"
+          type="date"
+          [id]="id"
+          [min]="dateMin"
+          [max]="dateMax"
+          [formControl]="control()"
+          [readonly]="locked()"
+          [attr.aria-invalid]="mark() === 'blocking'"
+          [attr.aria-describedby]="describedBy()"
+          (blur)="checkDate($event)"
+        />
+      }
+      @default {
+        <input
+          class="input"
+          autocomplete="off"
+          [id]="id"
+          [attr.inputmode]="kind() === 'number' ? 'decimal' : null"
+          [formControl]="control()"
+          [readonly]="locked()"
+          [attr.aria-invalid]="mark() === 'blocking'"
+          [attr.aria-describedby]="describedBy()"
+        />
+      }
+    }
+    <!-- Read out with the field. What a save has found, the page says by itself. -->
     <div class="notes" [id]="notesId">
       @for (note of notes(); track $index) {
         <app-problem-note [note]="note" />
       }
     </div>
   `,
-  host: { '[class]': 'kind()' },
+  host: {
+    '[class.numeric]': "kind() === 'number'",
+    '[class.decided]': 'decided()',
+    '[class.blocking]': "mark() === 'blocking'",
+    '[class.warning]': "mark() === 'warning'",
+    '[class.sum]': 'sumId() !== null',
+  },
   styles: `
     :host {
       display: block;
       min-width: 0;
     }
 
-    label {
+    .label {
+      margin-bottom: 3px;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 19px;
+    }
+
+    .new {
+      display: inline-block;
+      margin-left: 3px;
+      padding: 0 6px;
+      border-radius: 4px;
+      background: var(--label);
+      color: var(--ink-2);
+      font-size: 12px;
+      font-weight: 550;
+      line-height: 17px;
+    }
+
+    .input {
       display: block;
-      margin-bottom: 4px;
-      color: var(--mat-sys-on-surface-variant);
-      font: 600 13px / 1.3 var(--mat-sys-body-large-font);
-    }
-
-    mat-form-field {
-      width: 100%;
-      --mat-form-field-container-height: 40px;
-      --mat-form-field-container-vertical-padding: 8px;
-      --mat-form-field-container-text-weight: 550;
-      --mat-form-field-filled-container-color: var(--mat-sys-surface-container);
-      --mat-form-field-filled-active-indicator-color: var(--mat-sys-outline);
-      --mat-form-field-filled-container-shape: var(--mat-sys-corner-extra-small);
-      border-radius: var(--mat-sys-corner-extra-small);
-    }
-
-    mat-form-field:focus-within {
-      outline: 2px solid var(--mat-sys-primary);
-    }
-
-    mat-form-field.mat-form-field-invalid {
-      --mat-form-field-filled-container-color: var(--mat-sys-error-container);
-      --mat-form-field-filled-active-indicator-height: 3px;
-      --mat-form-field-filled-focus-active-indicator-height: 3px;
-    }
-
-    mat-form-field.mat-form-field-invalid:focus-within {
-      outline-color: var(--mat-sys-error);
-    }
-
-    input,
-    textarea {
-      font-variant-numeric: tabular-nums;
-    }
-
-    :host(.number) {
-      text-align: right;
-    }
-
-    :host(.number) input {
-      text-align: right;
-    }
-
-    :host(.number) .notes {
-      justify-items: end;
-      text-align: start;
-    }
-
-    /* Never under a message or the bar with the buttons when it gets the focus. */
-    input,
-    textarea {
-      scroll-margin: 120px 0 96px;
+      min-width: 0;
+      height: var(--input-height, 34px);
+      padding: 0 var(--input-space, 10px);
+      /* Never under the bar with the buttons when it gets the focus. */
+      scroll-margin: 80px 0 130px;
     }
 
     /* As high as its text. */
-    textarea {
-      field-sizing: content;
+    textarea.input {
+      height: auto;
+      min-height: var(--input-height, 34px);
       max-height: 6lh;
+      padding-block: var(--text-space, 6.5px);
+      line-height: 19px;
+      field-sizing: content;
       resize: none;
+    }
+
+    :host(:is(.blocking, .warning)) .input {
+      --mark: var(--red);
+      padding-inline: calc(var(--input-space, 10px) - 1px);
+      border: 2px solid var(--mark);
+    }
+
+    :host(.warning) .input {
+      --mark: var(--amber-edge);
+    }
+
+    :host(:is(.blocking, .warning)) .input:focus {
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--mark) 22%, transparent);
+    }
+
+    :host(:is(.sum, .total)) .input {
+      font-weight: 700;
+    }
+
+    :host(.numeric) .input {
+      text-align: right;
     }
 
     .notes {
       display: grid;
       gap: 2px;
-      font: 400 13.5px / 1.4 var(--mat-sys-body-large-font);
+    }
+
+    :host(.numeric) .notes {
+      justify-items: end;
     }
 
     app-problem-note:first-child {
       margin-top: 4px;
     }
 
+    /* The label at the left, the input at the right. */
+    :host(.beside) {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 140px;
+      align-items: center;
+      column-gap: 10px;
+    }
+
+    :host(.beside) .label {
+      margin: 0;
+      color: inherit;
+      font-size: 14.5px;
+    }
+
+    :host(.strong) .label {
+      font-weight: 600;
+    }
+
+    :host(.beside) .notes {
+      grid-column: 1 / -1;
+    }
+
     @media (min-width: 900px) {
-      mat-form-field {
-        --mat-form-field-container-text-size: var(--value-size, 15px);
-        --mat-form-field-container-text-tracking: normal;
+      :host(.beside) {
+        grid-template-columns: minmax(0, 1fr) 124px;
       }
+    }
+
+    @media (max-height: 820px) {
+      :host {
+        --input-height: 32px;
+        --text-space: 5.5px;
+      }
+    }
+
+    /* Only to be read. */
+    :host(.decided) .input {
+      height: auto;
+      min-height: 0;
+      padding: 0;
+      border-color: transparent;
+      border-radius: 4px;
+      background: none;
     }
 
     /* In a line the parts are placed one by one, so that the notes get the width of the line. */
@@ -156,13 +202,13 @@ let fields = 0;
         display: contents;
       }
 
-      label {
+      .label {
         grid-row: var(--row);
         grid-column: var(--column, auto);
         padding-top: var(--space, 0);
       }
 
-      mat-form-field {
+      .input {
         grid-row: calc(var(--row) + 1);
         grid-column: var(--column, auto);
       }
@@ -170,16 +216,25 @@ let fields = 0;
       .notes {
         grid-column: 1 / -1;
       }
+
+      /* Wide enough for its number. */
+      @supports (field-sizing: content) {
+        :host(.numeric) .input {
+          width: auto;
+          min-width: 100%;
+          field-sizing: content;
+        }
+      }
     }
 
     /* In a table the labels are its headings, and a note ends where its field ends. */
-    @container lines (min-width: 560px) {
-      label {
+    @container lines (min-width: 420px) {
+      .label {
         position: absolute;
         clip-path: inset(50%);
       }
 
-      mat-form-field {
+      .input {
         grid-row: 1;
         grid-column: auto;
       }
@@ -195,25 +250,45 @@ export class ReviewField {
   readonly control = input.required<FormControl<string>>();
   readonly kind = input<'text' | 'long' | 'date' | 'number'>('text');
   readonly problems = input<ProblemsByControl>();
+  readonly decided = input(false);
   readonly locked = input(false);
+  /** The number of its line, when it is in one. */
+  readonly line = input<number | null>(null);
+  /** The title of the box that shows its sum. The box says what is wrong, so the field does not. */
+  readonly sumId = input<string | null>(null);
 
   protected readonly id = `review-field-${++fields}`;
   protected readonly notesId = `${this.id}-notes`;
+  protected readonly newId = `${this.id}-new`;
   protected readonly dateMin = dateMin;
   protected readonly dateMax = dateMax;
 
   private readonly changes = changesOf(this.control);
-  protected readonly notes = computed<readonly Note[]>(() => {
+  private readonly refusal = computed(() => {
     this.changes();
     const control = this.control();
-    const refusal = control.touched ? refusalOf(control) : null;
-    const problems = this.problems()?.get(control) ?? [];
-    return refusal === null ? problems : [{ message: refusal, blocksApproval: true }, ...problems];
+    return control.touched ? refusalOf(control) : null;
   });
+  private readonly found = computed(() => this.problems()?.get(this.control()) ?? []);
 
-  protected readonly matcher: ErrorStateMatcher = {
-    isErrorState: () => this.notes().some((note) => note.blocksApproval),
-  };
+  protected readonly isNew = computed(() =>
+    this.found().find(({ code }) => code === 'unknownSupplier'),
+  );
+  protected readonly notes = computed<readonly Note[]>(() => {
+    const refusal = this.refusal();
+    const problems = this.found()
+      .filter(({ code, sum }) => code !== 'unknownSupplier' && !(sum && this.sumId()))
+      .map((problem) => noteAtField(problem, this.line()));
+    return refusal === null ? problems : [{ message: refusal, level: 'blocking' }, ...problems];
+  });
+  /** How the border looks. */
+  protected readonly mark = computed(() => {
+    const level = this.refusal() === null ? worstLevel(this.found()) : 'blocking';
+    return level === 'note' ? null : level;
+  });
+  protected readonly describedBy = computed(() =>
+    [this.isNew() && this.newId, this.sumId(), this.notesId].filter(Boolean).join(' '),
+  );
 
   /** To the form a half-typed date is no date at all. Only the input itself knows better. */
   protected checkDate(event: Event): void {

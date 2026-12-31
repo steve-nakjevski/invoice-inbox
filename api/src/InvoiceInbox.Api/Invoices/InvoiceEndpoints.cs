@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text.Json;
 using InvoiceInbox.Api.Auth;
 using InvoiceInbox.Api.Data;
 using InvoiceInbox.Api.Settings;
@@ -66,14 +65,25 @@ public static class InvoiceEndpoints
 
     private static async Task<IResult> ListAsync(string? status, AppDbContext db, InvoiceService invoices, CancellationToken ct)
     {
-        if (ParseStatus(status) is not { } asked)
+        var view = status?.ToLowerInvariant() ?? "open";
+        InvoiceStatus[]? asked = view switch
+        {
+            // Those waiting for review come first and are read with their problems below.
+            "open" => [InvoiceStatus.Failed, InvoiceStatus.Processing],
+            "approved" => [InvoiceStatus.Approved],
+            "rejected" => [InvoiceStatus.Rejected],
+            _ => null,
+        };
+        if (asked is null)
         {
             return TypedResults.Problem(title: "There is no such invoice status.", statusCode: StatusCodes.Status400BadRequest);
         }
 
-        var items = await db.Invoices.AsNoTracking()
-            .Where(i => i.Status == asked)
-            .OrderByDescending(i => i.CreatedAt)
+        var waiting = await invoices.WaitingAsync(ct);
+        var others = await db.Invoices.AsNoTracking()
+            .Where(i => asked.Contains(i.Status))
+            .OrderByDescending(i => i.Status == InvoiceStatus.Failed)
+            .ThenByDescending(i => i.CreatedAt)
             .ThenBy(i => i.Id)
             .Take(ListLength)
             .ToListAsync(ct);
@@ -82,34 +92,26 @@ public static class InvoiceEndpoints
             .Select(group => new { Status = group.Key, Count = group.Count() })
             .ToDictionaryAsync(group => group.Status, group => group.Count, ct);
 
+        var toReview = view == "open" ? waiting.Take(ListLength) : [];
         return TypedResults.Ok(new InvoiceListDto(
-            [.. items.Select(invoices.ToSummary)],
+            [.. toReview, .. others.Select(invoice => invoices.ToSummary(invoice, []))],
             new StatusCountsDto(
                 counts.GetValueOrDefault(InvoiceStatus.Processing),
                 counts.GetValueOrDefault(InvoiceStatus.NeedsReview),
                 counts.GetValueOrDefault(InvoiceStatus.Approved),
                 counts.GetValueOrDefault(InvoiceStatus.Rejected),
-                counts.GetValueOrDefault(InvoiceStatus.Failed))));
+                counts.GetValueOrDefault(InvoiceStatus.Failed)),
+            Summarize(waiting)));
     }
 
-    // Only the names used in JSON are accepted: parsing the enum would also take numbers and lists.
-    private static InvoiceStatus? ParseStatus(string? name)
-    {
-        if (name is null)
-        {
-            return InvoiceStatus.NeedsReview;
-        }
-
-        foreach (var status in Enum.GetValues<InvoiceStatus>())
-        {
-            if (string.Equals(name, JsonNamingPolicy.CamelCase.ConvertName(status.ToString()), StringComparison.OrdinalIgnoreCase))
-            {
-                return status;
-            }
-        }
-
-        return null;
-    }
+    private static WaitingDto Summarize(IReadOnlyList<InvoiceSummaryDto> waiting) => new(
+        waiting.Count(i => i.Problems.Any(p => p.Level != ProblemLevel.Note)),
+        [.. waiting
+            .Where(i => i is { Currency: not null, Total: not null })
+            .GroupBy(i => i.Currency!, i => i.Total!.Value)
+            .OrderBy(totals => totals.Key, StringComparer.Ordinal)
+            .Select(totals => new CurrencyTotalDto(totals.Key, totals.Sum()))],
+        waiting.Count > 0 ? waiting[0].Id : null);
 
     // The file is optional so that a request without one gets the same answer as a wrong file.
     private static async Task<IResult> UploadAsync(
@@ -122,7 +124,7 @@ public static class InvoiceEndpoints
         }
 
         await invoices.SendToReaderAsync(invoice, ct);
-        return TypedResults.Created($"/api/invoices/{invoice.Id}", invoices.ToSummary(invoice));
+        return TypedResults.Created($"/api/invoices/{invoice.Id}", await invoices.ToSummaryAsync(invoice, ct));
     }
 
     private static async Task<IResult> ExportAsync(AppDbContext db, HttpResponse response, CancellationToken ct)
@@ -159,7 +161,7 @@ public static class InvoiceEndpoints
         return await UnlessChangedAsync(async () =>
         {
             await invoices.RetryAsync(invoice, ct);
-            return TypedResults.Ok(invoices.ToSummary(invoice));
+            return TypedResults.Ok(await invoices.ToSummaryAsync(invoice, ct));
         });
     }
 

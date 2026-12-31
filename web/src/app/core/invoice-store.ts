@@ -1,12 +1,12 @@
 import { Observable } from 'rxjs';
-import { InvoiceDetail, InvoiceFields, InvoiceList, InvoiceStatus, InvoiceSummary } from './models';
+import { InvoiceDetail, InvoiceFields, InvoiceList, InvoiceSummary, InvoiceView } from './models';
 
 /** The invoices as the pages see them. Every failed call ends in a StoreError. */
 export abstract class InvoiceStore {
   /** False in the demo. */
   abstract readonly canUploadFiles: boolean;
 
-  abstract list(status: InvoiceStatus): Observable<InvoiceList>;
+  abstract list(view: InvoiceView): Observable<InvoiceList>;
   abstract get(id: string): Observable<InvoiceDetail>;
   abstract upload(file: File): Observable<InvoiceSummary>;
   /** Only the demo build supports this. */

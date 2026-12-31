@@ -24,6 +24,14 @@ describe('ConfirmDialog', () => {
     await vi.waitFor(() => expect(answered).toHaveBeenCalledExactlyOnceWith(expected));
   });
 
+  it('has another word for no when the question has one', async () => {
+    const answered = vi.fn();
+    ask(TestBed.inject(MatDialog), { ...question, no: 'Keep it' }).subscribe(answered);
+    await vi.waitFor(() => expect(document.activeElement?.textContent.trim()).toBe('Keep it'));
+    (document.activeElement as HTMLElement).click();
+    await vi.waitFor(() => expect(answered).toHaveBeenCalledExactlyOnceWith(false));
+  });
+
   it('counts closing it as no', async () => {
     const answered = vi.fn();
     ask(TestBed.inject(MatDialog), question).subscribe(answered);

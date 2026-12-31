@@ -21,7 +21,7 @@
     "@angular/material": "^22.3.5",
     "@angular/platform-browser": "^22.3.0",
     "@angular/router": "^22.3.0",
-    "@fontsource-variable/archivo": "^6.0.1",
+    "@fontsource-variable/hanken-grotesk": "^6.0.2",
     "rxjs": "~7.8.0",
     "tslib": "^2.3.0"
   },

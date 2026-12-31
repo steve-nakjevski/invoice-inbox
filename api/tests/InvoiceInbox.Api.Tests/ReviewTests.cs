@@ -345,7 +345,10 @@ public class ReviewTests(ApiFactory factory)
 
         var problem = await AssertProblemAsync(response, FixFirst);
         Assert.Equal(detail.Problems, Problems(problem));
-        Assert.Contains(Problems(problem), p => p is { Code: "missingField", Field: "invoiceNumber", BlocksApproval: true });
+        Assert.Contains(Problems(problem), p => p is { Code: "missingField", Field: "invoiceNumber", Level: ProblemLevel.Blocking });
+        var sent = ((JsonElement)problem.Extensions["problems"]!)[0];
+        Assert.Equal("blocking", sent.GetProperty("level").GetString());
+        Assert.Equal(["code", "field", "level", "title", "message", "sum"], sent.EnumerateObject().Select(p => p.Name));
         var stored = await factory.StoredAsync(id);
         Assert.Equal(InvoiceStatus.NeedsReview, stored.Status);
         Assert.Null(stored.DecidedAt);

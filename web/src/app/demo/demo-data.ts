@@ -2,7 +2,7 @@ import { InvoiceFields, InvoiceSummary, LineFields } from '../core/models';
 
 /** An invoice as the demo keeps it. What follows from the other invoices, such as the problems, is not in it. */
 export interface StoredInvoice
-  extends Omit<InvoiceSummary, 'canRetry' | keyof InvoiceFields>, InvoiceFields {
+  extends Omit<InvoiceSummary, 'canRetry' | 'problems' | keyof InvoiceFields>, InvoiceFields {
   decidedAt: string | null;
   enteredByHand: boolean;
   version: number;
@@ -151,9 +151,8 @@ export function startingInvoices(): StoredInvoice[] {
     }),
     sample('pinecrest-it-771', '2026-12-09T10:15:00Z', {
       ...reading('pinecrest-it-771'),
-      status: 'approved',
+      status: 'needsReview',
       source: 'email',
-      decidedAt: '2026-12-10T13:05:00Z',
     }),
     sample('tallow-street-0098', '2026-12-07T15:40:00Z', {
       ...reading('tallow-street-0098'),

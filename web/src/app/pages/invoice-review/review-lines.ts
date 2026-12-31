@@ -8,95 +8,117 @@ import {
   input,
 } from '@angular/core';
 import { FormArray } from '@angular/forms';
-import { MatButton, MatIconButton } from '@angular/material/button';
-import { Note, ProblemNote } from '../../ui/problem-note';
+import { Problem } from '../../core/models';
+import { Icon } from '../../ui/icon';
+import { Note, noteAtField, ProblemNote } from '../../ui/problem-note';
+import { SumBox } from '../../ui/sum-box';
 import { changesOf, LineForm, lineForm, ProblemsByControl, refusalOf } from './invoice-form';
 import { ReviewField } from './review-field';
 
 /** The lines of the invoice: a table when there is room for one, otherwise one block per line. */
 @Component({
   selector: 'app-review-lines',
-  imports: [MatButton, MatIconButton, ProblemNote, ReviewField],
+  imports: [Icon, ProblemNote, ReviewField, SumBox],
   template: `
     <h2>Lines</h2>
     @for (note of notes(); track $index) {
       <app-problem-note [note]="note" />
     }
-    <div class="lines" [class.fixed]="decided()">
+    <div class="lines" [class.decided]="decided()">
       @if (rows().length > 0) {
         <div class="line head" aria-hidden="true">
           <span>Description</span>
-          <span class="number">Quantity</span>
+          <span class="number">Qty</span>
           <span class="number">Unit price</span>
           <span class="number">Amount</span>
         </div>
       }
       @for (row of rows(); track row) {
+        @let field = 'lines[' + $index + '].';
+        @let wrong = wrongAmount(row);
+        @let sumId = 'line-sum-' + $index;
         <div class="line" role="group" [attr.aria-label]="'Line ' + ($index + 1)">
           <app-review-field
             class="description"
             label="Description"
             kind="long"
+            [attr.data-field]="field + 'description'"
+            [line]="$index + 1"
             [control]="row.controls.description"
             [problems]="problems()"
+            [decided]="decided()"
             [locked]="locked()"
           />
           <app-review-field
             class="quantity"
             label="Quantity"
             kind="number"
+            [attr.data-field]="field + 'quantity'"
+            [line]="$index + 1"
             [control]="row.controls.quantity"
             [problems]="problems()"
+            [decided]="decided()"
             [locked]="locked()"
           />
           <app-review-field
             class="price"
             label="Unit price"
             kind="number"
+            [attr.data-field]="field + 'unitPrice'"
+            [line]="$index + 1"
             [control]="row.controls.unitPrice"
             [problems]="problems()"
+            [decided]="decided()"
             [locked]="locked()"
           />
           <app-review-field
             class="amount"
             label="Amount"
             kind="number"
+            [attr.data-field]="field + 'amount'"
+            [line]="$index + 1"
+            [sumId]="wrong ? sumId : null"
             [control]="row.controls.amount"
             [problems]="problems()"
+            [decided]="decided()"
             [locked]="locked()"
           />
           @if (!decided()) {
             <button
-              matIconButton
               type="button"
               class="remove"
-              disabledInteractive
-              [disabled]="locked()"
+              [attr.aria-disabled]="locked()"
               [attr.aria-label]="'Remove line ' + ($index + 1)"
               (click)="remove($index)"
             >
-              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
-                <path d="m7 7 10 10M17 7 7 17" />
-              </svg>
+              <app-icon name="remove" [size]="16" />
             </button>
+          }
+          @if (wrong) {
+            <app-sum-box
+              [problem]="wrong"
+              [line]="$index + 1"
+              [titleId]="sumId"
+              [changed]="changed()"
+              [quantity]="row.controls.quantity.value"
+              [unitPrice]="row.controls.unitPrice.value"
+            />
           }
         </div>
       } @empty {
-        <p>No lines.</p>
+        @if (notes().length === 0) {
+          <p>No lines.</p>
+        }
       }
     </div>
     @if (!decided()) {
       <button
-        matButton
         type="button"
         class="add"
-        disabledInteractive
-        [disabled]="locked()"
+        data-field="lines"
+        [attr.aria-disabled]="locked()"
         (click)="add()"
       >
-        <svg matButtonIcon viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-          <path d="M12 5v14M5 12h14" />
-        </svg>
         Add line
       </button>
     }
@@ -108,32 +130,39 @@ import { ReviewField } from './review-field';
     }
 
     h2 {
-      margin: 0 0 8px;
-      font: 700 16px / 1.3 var(--mat-sys-body-large-font);
+      margin: 0 0 6px;
+      font-size: 15px;
+      font-weight: 650;
     }
 
     p {
       margin: 0;
-      color: var(--mat-sys-on-surface-variant);
+      color: var(--muted);
     }
 
     .head {
       display: none;
-      color: var(--mat-sys-on-surface-variant);
-      font: 600 13px / 1.3 var(--mat-sys-body-large-font);
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 19px;
     }
 
     .number {
+      padding-right: 9px;
       text-align: right;
+    }
+
+    .decided .number {
+      padding-right: 0;
     }
 
     .line:not(.head) {
       position: relative;
       display: grid;
-      grid-template-columns: minmax(0, 3fr) minmax(0, 4fr) minmax(0, 4fr);
+      grid-template-columns: minmax(0, 3fr) minmax(min-content, 4fr) minmax(min-content, 4fr);
       column-gap: 8px;
-      padding: 12px 0 16px;
-      border-top: 1px solid var(--mat-sys-outline-variant);
+      padding: 10px 0 14px;
+      border-top: 1px solid var(--line);
     }
 
     /* Where the label goes. The input goes under it, and the notes under both. */
@@ -146,56 +175,100 @@ import { ReviewField } from './review-field';
     .price,
     .amount {
       --row: 4;
-      --space: 12px;
+      --space: 8px;
+      --input-space: 8px;
+    }
+
+    app-sum-box {
+      grid-column: 1 / -1;
+      margin-top: 8px;
+    }
+
+    button {
+      padding: 0;
+      border: 0;
+      border-radius: 4px;
+      background: none;
+      font: inherit;
+      cursor: pointer;
+      scroll-margin-bottom: 130px;
+    }
+
+    button[aria-disabled='true'] {
+      opacity: 0.5;
+      cursor: default;
     }
 
     .remove {
       position: absolute;
-      top: -2px;
-      right: 0;
+      top: 1px;
+      right: -4px;
+      display: grid;
+      place-items: center;
+      width: 36px;
+      height: 32px;
+      color: var(--ink-2);
+    }
+
+    .remove:hover:not([aria-disabled='true']) {
+      color: var(--red);
     }
 
     .add {
-      margin: 4px 0 0 -12px;
+      padding: 4px 0;
+      color: var(--accent);
+      font-size: 14.5px;
+      font-weight: 600;
     }
 
-    button {
-      scroll-margin-bottom: 96px;
+    .add::before {
+      content: '+ ';
+      content: '+ ' / '';
     }
 
-    svg {
-      fill: none;
-      stroke: currentColor;
-      stroke-width: 1.75;
-      stroke-linecap: round;
+    .add:hover:not([aria-disabled='true']) {
+      text-decoration: underline;
     }
 
-    @container lines (min-width: 560px) {
+    @container lines (min-width: 420px) {
       /* The headings of the columns say it. */
       h2 {
         position: absolute;
         clip-path: inset(50%);
       }
 
+      /* One grid for all lines, so that a long number makes its column wider in every line. */
       .lines {
-        --columns: minmax(0, 1fr) 72px 96px 104px 30px;
+        display: grid;
+        grid-template-columns:
+          minmax(90px, 1fr) minmax(44px, auto) minmax(70px, auto)
+          minmax(78px, auto) 20px;
+        gap: 5px;
       }
 
-      .fixed {
-        --columns: minmax(0, 1fr) 72px 96px 104px;
+      .decided {
+        grid-template-columns:
+          minmax(90px, 1fr) minmax(44px, auto) minmax(70px, auto)
+          minmax(78px, auto);
+        gap: 9px 12px;
+      }
+
+      .lines > * {
+        grid-column: 1 / -1;
       }
 
       .line,
       .line:not(.head) {
         display: grid;
-        grid-template-columns: var(--columns);
-        gap: 0 6px;
-        padding: 0 0 6px;
+        grid-template-columns: subgrid;
+        /* The same as between the lines' own columns. */
+        column-gap: normal;
+        padding: 0;
         border: 0;
       }
 
-      .line.head {
-        padding-bottom: 4px;
+      .head {
+        margin-bottom: -2px;
       }
 
       .description {
@@ -214,12 +287,23 @@ import { ReviewField } from './review-field';
         --notes-column: 1 / 5;
       }
 
-      /* Not static: what the button lays over itself for clicks would cover the whole line. */
       .remove {
-        position: relative;
-        top: 4px;
+        position: static;
         grid-row: 1;
-        margin-left: -2px;
+        width: 24px;
+        height: 34px;
+        margin-inline: -2px;
+      }
+
+      app-sum-box {
+        grid-column: 1 / 5;
+        margin: 6px 0 5px;
+      }
+    }
+
+    @media (max-height: 820px) {
+      .remove {
+        height: 32px;
       }
     }
   `,
@@ -227,6 +311,8 @@ import { ReviewField } from './review-field';
 export class ReviewLines {
   readonly lines = input.required<FormArray<LineForm>>();
   readonly problems = input.required<ProblemsByControl>();
+  /** The form is no longer what was checked. */
+  readonly changed = input(false);
   /** Approved or rejected: only to be read. */
   readonly decided = input(false);
   readonly locked = input(false);
@@ -242,16 +328,30 @@ export class ReviewLines {
   protected readonly notes = computed<readonly Note[]>(() => {
     this.changes();
     const refusal = refusalOf(this.lines());
-    const problems = this.problems().get(this.lines()) ?? [];
-    return refusal === null ? problems : [{ message: refusal, blocksApproval: true }, ...problems];
+    const problems = (this.problems().get(this.lines()) ?? []).map((problem) =>
+      noteAtField(problem),
+    );
+    return refusal === null ? problems : [{ message: refusal, level: 'blocking' }, ...problems];
   });
 
+  protected wrongAmount(row: LineForm): Problem | undefined {
+    return this.problems()
+      .get(row.controls.amount)
+      ?.find(({ code }) => code === 'lineMismatch');
+  }
+
   protected add(): void {
+    if (this.locked()) {
+      return;
+    }
     this.lines().push(lineForm());
     this.focus(() => [...this.element.querySelectorAll('textarea')].at(-1));
   }
 
   protected remove(index: number): void {
+    if (this.locked()) {
+      return;
+    }
     this.lines().removeAt(index);
     // The button that was pressed is gone: go on with the next line, or the one before it.
     this.focus(() => {

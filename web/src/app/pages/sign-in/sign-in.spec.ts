@@ -53,6 +53,11 @@ describe('SignIn', () => {
     expect(message()).toBe('');
   });
 
+  it('names its two fields', () => {
+    expect(field('email').labels![0].textContent.trim()).toBe('Email');
+    expect(field('password').labels![0].textContent.trim()).toBe('Password');
+  });
+
   it('says so when the session has ended by itself, until the next try', async () => {
     expired.set(true);
     await open();
@@ -100,6 +105,20 @@ describe('SignIn', () => {
     expect(message()).toBe('Enter your email and password.');
     expect(document.activeElement).toBe(field('password'));
     expect(signIn).not.toHaveBeenCalled();
+  });
+
+  it('tells a screen reader that both fields are needed, and which one was refused', async () => {
+    const fields = [field('email'), field('password')];
+    const refused = () => fields.map((input) => input.getAttribute('aria-invalid'));
+    expect(fields.map((input) => input.getAttribute('aria-required'))).toEqual(['true', 'true']);
+    expect(refused()).toEqual(['false', 'false']);
+
+    button().click();
+    await fixture.whenStable();
+    expect(refused()).toEqual(['true', 'true']);
+
+    await fill('email', 'demo@example.com');
+    expect(refused()).toEqual(['false', 'true']);
   });
 
   it('shows "Email or password is not right." when signIn returns "wrong"', async () => {

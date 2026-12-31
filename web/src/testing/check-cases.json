@@ -67,8 +67,9 @@
       {
         "code": "missingField",
         "field": "supplierName",
-        "message": "Supplier is missing.",
-        "blocksApproval": true
+        "level": "blocking",
+        "title": "Supplier is missing",
+        "message": "Type in the supplier shown on the PDF."
       }
     ]
   },
@@ -107,8 +108,9 @@
       {
         "code": "missingField",
         "field": "invoiceNumber",
-        "message": "Invoice number is missing.",
-        "blocksApproval": true
+        "level": "blocking",
+        "title": "Invoice number is missing",
+        "message": "Type in the number shown on the PDF."
       }
     ]
   },
@@ -147,8 +149,9 @@
       {
         "code": "missingField",
         "field": "invoiceDate",
-        "message": "Invoice date is missing.",
-        "blocksApproval": true
+        "level": "blocking",
+        "title": "Invoice date is missing",
+        "message": "Type in the date shown on the PDF."
       }
     ]
   },
@@ -187,8 +190,9 @@
       {
         "code": "missingField",
         "field": "currency",
-        "message": "Currency is missing.",
-        "blocksApproval": true
+        "level": "blocking",
+        "title": "Currency is missing",
+        "message": "Type in the currency shown on the PDF."
       }
     ]
   },
@@ -227,8 +231,9 @@
       {
         "code": "missingField",
         "field": "total",
-        "message": "Total is missing.",
-        "blocksApproval": true
+        "level": "blocking",
+        "title": "Total is missing",
+        "message": "Type in the total shown on the PDF."
       }
     ]
   },
@@ -254,8 +259,9 @@
       {
         "code": "missingField",
         "field": "lines",
-        "message": "Add at least one line.",
-        "blocksApproval": true
+        "level": "blocking",
+        "title": "Lines are missing",
+        "message": "Add at least one line."
       }
     ]
   },
@@ -294,8 +300,9 @@
       {
         "code": "missingField",
         "field": "lines[1].amount",
-        "message": "Line 2: amount is missing.",
-        "blocksApproval": true
+        "level": "blocking",
+        "title": "Line 2: amount is missing",
+        "message": "Type in the amount shown on the PDF."
       }
     ]
   },
@@ -334,8 +341,9 @@
       {
         "code": "missingField",
         "field": "lines[1].description",
-        "message": "Line 2: description is missing.",
-        "blocksApproval": true
+        "level": "blocking",
+        "title": "Line 2: description is missing",
+        "message": "Type in the description shown on the PDF."
       }
     ]
   },
@@ -374,8 +382,14 @@
       {
         "code": "totalsMismatch",
         "field": "subtotal",
+        "level": "blocking",
+        "title": "Subtotal doesn't add up",
         "message": "Lines add up to 150.00, but the subtotal says 160.00.",
-        "blocksApproval": true
+        "sum": {
+          "expected": 150,
+          "stated": 160,
+          "difference": 10
+        }
       }
     ]
   },
@@ -414,8 +428,14 @@
       {
         "code": "totalsMismatch",
         "field": "total",
+        "level": "blocking",
+        "title": "Total doesn't add up",
         "message": "Subtotal plus tax is 180.00, but the total says 185.00.",
-        "blocksApproval": true
+        "sum": {
+          "expected": 180,
+          "stated": 185,
+          "difference": 5
+        }
       }
     ]
   },
@@ -520,8 +540,14 @@
       {
         "code": "totalsMismatch",
         "field": "total",
+        "level": "blocking",
+        "title": "Total doesn't add up",
         "message": "Lines plus tax come to 180.00, but the total says 185.00.",
-        "blocksApproval": true
+        "sum": {
+          "expected": 180,
+          "stated": 185,
+          "difference": 5
+        }
       }
     ]
   },
@@ -593,8 +619,14 @@
       {
         "code": "totalsMismatch",
         "field": "total",
+        "level": "blocking",
+        "title": "Total doesn't add up",
         "message": "Subtotal plus tax is 150.00, but the total says 180.00.",
-        "blocksApproval": true
+        "sum": {
+          "expected": 150,
+          "stated": 180,
+          "difference": 30
+        }
       }
     ]
   },
@@ -633,8 +665,14 @@
       {
         "code": "lineMismatch",
         "field": "lines[0].amount",
-        "message": "Line 1: quantity × unit price is 95.00, but the amount says 100.00.",
-        "blocksApproval": false
+        "level": "warning",
+        "title": "Line 1 doesn't add up",
+        "message": "Quantity × unit price is 95.00, but the amount says 100.00.",
+        "sum": {
+          "expected": 95,
+          "stated": 100,
+          "difference": 5
+        }
       }
     ]
   },
@@ -673,8 +711,9 @@
       {
         "code": "duplicateInvoice",
         "field": "invoiceNumber",
-        "message": "Another invoice from this supplier already has this number.",
-        "blocksApproval": false
+        "level": "warning",
+        "title": "Possible duplicate",
+        "message": "Another invoice from this supplier already has this number."
       }
     ]
   },
@@ -713,8 +752,9 @@
       {
         "code": "unknownSupplier",
         "field": "supplierName",
-        "message": "New supplier: no approved invoice from it yet.",
-        "blocksApproval": false
+        "level": "note",
+        "title": "New supplier",
+        "message": "No approved invoice from it yet."
       }
     ]
   },
@@ -753,14 +793,16 @@
       {
         "code": "duplicateInvoice",
         "field": "invoiceNumber",
-        "message": "Another invoice from this supplier already has this number.",
-        "blocksApproval": false
+        "level": "warning",
+        "title": "Possible duplicate",
+        "message": "Another invoice from this supplier already has this number."
       },
       {
         "code": "unknownSupplier",
         "field": "supplierName",
-        "message": "New supplier: no approved invoice from it yet.",
-        "blocksApproval": false
+        "level": "note",
+        "title": "New supplier",
+        "message": "No approved invoice from it yet."
       }
     ]
   },
@@ -799,8 +841,9 @@
       {
         "code": "duplicateInvoice",
         "field": "invoiceNumber",
-        "message": "An approved invoice from this supplier already has this number. Approving this one needs a second confirmation.",
-        "blocksApproval": false
+        "level": "warning",
+        "title": "Possible duplicate",
+        "message": "An approved invoice from this supplier already has this number."
       }
     ]
   },
@@ -839,8 +882,9 @@
       {
         "code": "taxIncluded",
         "field": "tax",
-        "message": "The line amounts already include the tax of 186.00.",
-        "blocksApproval": false
+        "level": "note",
+        "title": "Prices include tax",
+        "message": "The line amounts already include the tax of 186.00."
       }
     ]
   },
@@ -879,8 +923,9 @@
       {
         "code": "taxIncluded",
         "field": "tax",
-        "message": "The line amounts already include the tax of 186.00.",
-        "blocksApproval": false
+        "level": "note",
+        "title": "Prices include tax",
+        "message": "The line amounts already include the tax of 186.00."
       }
     ]
   },
@@ -919,14 +964,26 @@
       {
         "code": "totalsMismatch",
         "field": "subtotal",
-        "message": "Lines add up to 1116.00, but the subtotal says 930.00.",
-        "blocksApproval": true
+        "level": "blocking",
+        "title": "Subtotal doesn't add up",
+        "message": "Lines add up to 1,116.00, but the subtotal says 930.00.",
+        "sum": {
+          "expected": 1116,
+          "stated": 930,
+          "difference": 186
+        }
       },
       {
         "code": "totalsMismatch",
         "field": "total",
-        "message": "Subtotal plus tax is 1116.00, but the total says 1200.00.",
-        "blocksApproval": true
+        "level": "blocking",
+        "title": "Total doesn't add up",
+        "message": "Subtotal plus tax is 1,116.00, but the total says 1,200.00.",
+        "sum": {
+          "expected": 1116,
+          "stated": 1200,
+          "difference": 84
+        }
       }
     ]
   },
@@ -965,19 +1022,31 @@
       {
         "code": "totalsMismatch",
         "field": "subtotal",
-        "message": "Lines add up to 1116.00, but the subtotal says 900.00.",
-        "blocksApproval": true
+        "level": "blocking",
+        "title": "Subtotal doesn't add up",
+        "message": "Lines add up to 1,116.00, but the subtotal says 900.00.",
+        "sum": {
+          "expected": 1116,
+          "stated": 900,
+          "difference": 216
+        }
       },
       {
         "code": "totalsMismatch",
         "field": "total",
-        "message": "Subtotal plus tax is 1086.00, but the total says 1116.00.",
-        "blocksApproval": true
+        "level": "blocking",
+        "title": "Total doesn't add up",
+        "message": "Subtotal plus tax is 1,086.00, but the total says 1,116.00.",
+        "sum": {
+          "expected": 1086,
+          "stated": 1116,
+          "difference": 30
+        }
       }
     ]
   },
   {
-    "name": "no total: sum checks that need it are skipped, only \"Total is missing.\" is reported",
+    "name": "no total: sum checks that need it are skipped, only \"Total is missing\" is reported",
     "fields": {
       "supplierName": "Blue Harbor Supplies",
       "invoiceNumber": "BH-1001",
@@ -1011,8 +1080,9 @@
       {
         "code": "missingField",
         "field": "total",
-        "message": "Total is missing.",
-        "blocksApproval": true
+        "level": "blocking",
+        "title": "Total is missing",
+        "message": "Type in the total shown on the PDF."
       }
     ]
   },
@@ -1051,14 +1121,21 @@
       {
         "code": "missingField",
         "field": "total",
-        "message": "Total is missing.",
-        "blocksApproval": true
+        "level": "blocking",
+        "title": "Total is missing",
+        "message": "Type in the total shown on the PDF."
       },
       {
         "code": "totalsMismatch",
         "field": "subtotal",
+        "level": "blocking",
+        "title": "Subtotal doesn't add up",
         "message": "Lines add up to 150.00, but the subtotal says 160.00.",
-        "blocksApproval": true
+        "sum": {
+          "expected": 150,
+          "stated": 160,
+          "difference": 10
+        }
       }
     ]
   },
@@ -1130,8 +1207,9 @@
       {
         "code": "missingField",
         "field": "supplierName",
-        "message": "Supplier is missing.",
-        "blocksApproval": true
+        "level": "blocking",
+        "title": "Supplier is missing",
+        "message": "Type in the supplier shown on the PDF."
       }
     ]
   },
@@ -1170,8 +1248,9 @@
       {
         "code": "missingField",
         "field": "invoiceNumber",
-        "message": "Invoice number is missing.",
-        "blocksApproval": true
+        "level": "blocking",
+        "title": "Invoice number is missing",
+        "message": "Type in the number shown on the PDF."
       }
     ]
   },
@@ -1237,8 +1316,9 @@
       {
         "code": "taxIncluded",
         "field": "tax",
-        "message": "The line amounts already include the tax of -186.00.",
-        "blocksApproval": false
+        "level": "note",
+        "title": "Prices include tax",
+        "message": "The line amounts already include the tax of -186.00."
       }
     ]
   },
@@ -1277,8 +1357,14 @@
       {
         "code": "totalsMismatch",
         "field": "subtotal",
+        "level": "blocking",
+        "title": "Subtotal doesn't add up",
         "message": "Lines add up to 99.98, but the subtotal says 100.00.",
-        "blocksApproval": true
+        "sum": {
+          "expected": 99.98,
+          "stated": 100,
+          "difference": 0.02
+        }
       }
     ]
   },
@@ -1317,14 +1403,26 @@
       {
         "code": "totalsMismatch",
         "field": "subtotal",
+        "level": "blocking",
+        "title": "Subtotal doesn't add up",
         "message": "Lines add up to 150.00, but the subtotal says 140.00.",
-        "blocksApproval": true
+        "sum": {
+          "expected": 150,
+          "stated": 140,
+          "difference": 10
+        }
       },
       {
         "code": "totalsMismatch",
         "field": "total",
+        "level": "blocking",
+        "title": "Total doesn't add up",
         "message": "Subtotal plus tax is 140.00, but the total says 150.00.",
-        "blocksApproval": true
+        "sum": {
+          "expected": 140,
+          "stated": 150,
+          "difference": 10
+        }
       }
     ]
   },
@@ -1363,8 +1461,118 @@
       {
         "code": "totalsMismatch",
         "field": "subtotal",
+        "level": "blocking",
+        "title": "Subtotal doesn't add up",
         "message": "Lines add up to 100.00, but the subtotal says 100.02.",
-        "blocksApproval": true
+        "sum": {
+          "expected": 100,
+          "stated": 100.02,
+          "difference": 0.02
+        }
+      }
+    ]
+  },
+  {
+    "name": "thousands get commas",
+    "fields": {
+      "supplierName": "Blue Harbor Supplies",
+      "invoiceNumber": "BH-1001",
+      "invoiceDate": "2026-11-02",
+      "dueDate": "2026-12-02",
+      "currency": "EUR",
+      "lines": [
+        {
+          "description": "Standing desk",
+          "quantity": 20,
+          "unitPrice": 500,
+          "amount": 10000
+        },
+        {
+          "description": "Desk lamp",
+          "quantity": 1,
+          "unitPrice": 57,
+          "amount": 57
+        }
+      ],
+      "subtotal": 10057,
+      "tax": 2000,
+      "total": 12157
+    },
+    "context": {
+      "supplierKnown": true,
+      "duplicateExists": false,
+      "duplicateOfApproved": false
+    },
+    "expect": [
+      {
+        "code": "totalsMismatch",
+        "field": "total",
+        "level": "blocking",
+        "title": "Total doesn't add up",
+        "message": "Subtotal plus tax is 12,057.00, but the total says 12,157.00.",
+        "sum": {
+          "expected": 12057,
+          "stated": 12157,
+          "difference": 100
+        }
+      }
+    ]
+  },
+  {
+    "name": "subtotal and total are both wrong",
+    "fields": {
+      "supplierName": "Blue Harbor Supplies",
+      "invoiceNumber": "BH-1001",
+      "invoiceDate": "2026-11-02",
+      "dueDate": "2026-12-02",
+      "currency": "EUR",
+      "lines": [
+        {
+          "description": "Copy paper",
+          "quantity": 20,
+          "unitPrice": 5,
+          "amount": 100
+        },
+        {
+          "description": "Printer toner",
+          "quantity": 1,
+          "unitPrice": 50,
+          "amount": 50
+        }
+      ],
+      "subtotal": 140,
+      "tax": 30,
+      "total": 175.5
+    },
+    "context": {
+      "supplierKnown": true,
+      "duplicateExists": false,
+      "duplicateOfApproved": false
+    },
+    "expect": [
+      {
+        "code": "totalsMismatch",
+        "field": "subtotal",
+        "level": "blocking",
+        "title": "Subtotal doesn't add up",
+        "message": "Lines add up to 150.00, but the subtotal says 140.00.",
+        "sum": {
+          "expected": 150,
+          "stated": 140,
+          "difference": 10
+        }
+      },
+      {
+        "code": "totalsMismatch",
+        "field": "total",
+        "level": "blocking",
+        "title": "Total doesn't add up",
+        "message": "Subtotal plus tax is 170.00, but the total says 175.50.",
+        "sum": {
+          "expected": 170,
+          "stated": 175.5,
+          "difference": 5.5
+        }
       }
     ]
   }

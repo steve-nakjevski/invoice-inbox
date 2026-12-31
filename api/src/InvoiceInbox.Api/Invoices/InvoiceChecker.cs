@@ -1,8 +1,23 @@
 using System.Globalization;
+using System.Text.Json.Serialization;
 
 namespace InvoiceInbox.Api.Invoices;
 
-public sealed record Problem(string Code, string? Field, string Message, bool BlocksApproval);
+/// <summary>How much a problem matters, the most serious first. Only a blocking one stops the approval.</summary>
+public enum ProblemLevel { Blocking, Warning, Note }
+
+/// <summary>The two amounts that should be the same, rounded to cents, and how far apart they are.</summary>
+/// <param name="Expected">What the other amounts of the invoice add up to.</param>
+/// <param name="Stated">What the invoice says.</param>
+public sealed record ProblemSum(decimal Expected, decimal Stated, decimal Difference);
+
+/// <param name="Sum">Set only when two amounts do not match.</param>
+public sealed record Problem(
+    string Code, string? Field, ProblemLevel Level, string Title, string Message, ProblemSum? Sum = null)
+{
+    [JsonIgnore]
+    public bool BlocksApproval => Level == ProblemLevel.Blocking;
+}
 
 /// <summary>What the checks need to know about other invoices. DuplicateOfApproved implies DuplicateExists.</summary>
 public sealed record CheckContext(bool SupplierKnown, bool DuplicateExists, bool DuplicateOfApproved);
@@ -23,26 +38,34 @@ public static class InvoiceChecker
 
     private static void CheckRequired(InvoiceFields fields, List<Problem> problems)
     {
-        void Require(bool present, string field, string message)
+        void Require(bool present, string field, string title, string message)
         {
             if (!present)
             {
-                problems.Add(new Problem("missingField", field, message, BlocksApproval: true));
+                problems.Add(new Problem("missingField", field, ProblemLevel.Blocking, title, message));
             }
         }
 
-        Require(HasText(fields.SupplierName), "supplierName", "Supplier is missing.");
-        Require(HasText(fields.InvoiceNumber), "invoiceNumber", "Invoice number is missing.");
-        Require(fields.InvoiceDate is not null, "invoiceDate", "Invoice date is missing.");
-        Require(HasText(fields.Currency), "currency", "Currency is missing.");
-        Require(fields.Total is not null, "total", "Total is missing.");
-        Require(fields.Lines.Count > 0, "lines", "Add at least one line.");
+        Require(HasText(fields.SupplierName), "supplierName", "Supplier is missing", "Type in the supplier shown on the PDF.");
+        Require(HasText(fields.InvoiceNumber), "invoiceNumber", "Invoice number is missing", "Type in the number shown on the PDF.");
+        Require(fields.InvoiceDate is not null, "invoiceDate", "Invoice date is missing", "Type in the date shown on the PDF.");
+        Require(HasText(fields.Currency), "currency", "Currency is missing", "Type in the currency shown on the PDF.");
+        Require(fields.Total is not null, "total", "Total is missing", "Type in the total shown on the PDF.");
+        Require(fields.Lines.Count > 0, "lines", "Lines are missing", "Add at least one line.");
 
         for (var i = 0; i < fields.Lines.Count; i++)
         {
             var line = fields.Lines[i];
-            Require(HasText(line.Description), $"lines[{i}].description", $"Line {i + 1}: description is missing.");
-            Require(line.Amount is not null, $"lines[{i}].amount", $"Line {i + 1}: amount is missing.");
+            Require(
+                HasText(line.Description),
+                $"lines[{i}].description",
+                $"Line {i + 1}: description is missing",
+                "Type in the description shown on the PDF.");
+            Require(
+                line.Amount is not null,
+                $"lines[{i}].amount",
+                $"Line {i + 1}: amount is missing",
+                "Type in the amount shown on the PDF.");
         }
     }
 
@@ -60,7 +83,9 @@ public static class InvoiceChecker
         var linesMatchSubtotal = subtotal is null || Matches(sum, subtotal.Value);
         var linesProblem = linesMatchSubtotal
             ? null
-            : TotalsMismatch("subtotal", $"Lines add up to {Money(sum)}, but the subtotal says {Money(subtotal!.Value)}.");
+            : Mismatch(
+                "totalsMismatch", "subtotal", ProblemLevel.Blocking, "Subtotal doesn't add up",
+                "Lines add up to", sum, "subtotal", subtotal!.Value);
 
         if (fields.Total is not { } total)
         {
@@ -83,7 +108,9 @@ public static class InvoiceChecker
             && Matches(sum, total)
             && (subtotal is null || Matches(subtotal.Value + tax, total)))
         {
-            problems.Add(new Problem("taxIncluded", "tax", $"The line amounts already include the tax of {Money(tax)}.", BlocksApproval: false));
+            problems.Add(new Problem(
+                "taxIncluded", "tax", ProblemLevel.Note, "Prices include tax",
+                $"The line amounts already include the tax of {Money(tax)}."));
             return;
         }
 
@@ -95,7 +122,8 @@ public static class InvoiceChecker
         if (!totalMatches)
         {
             var start = subtotal is null ? "Lines plus tax come to" : "Subtotal plus tax is";
-            problems.Add(TotalsMismatch("total", $"{start} {Money(expected)}, but the total says {Money(total)}."));
+            problems.Add(Mismatch(
+                "totalsMismatch", "total", ProblemLevel.Blocking, "Total doesn't add up", start, expected, "total", total));
         }
     }
 
@@ -107,11 +135,9 @@ public static class InvoiceChecker
             if (line is { Quantity: { } quantity, UnitPrice: { } unitPrice, Amount: { } amount }
                 && !Matches(quantity * unitPrice, amount))
             {
-                problems.Add(new Problem(
-                    "lineMismatch",
-                    $"lines[{i}].amount",
-                    $"Line {i + 1}: quantity × unit price is {Money(quantity * unitPrice)}, but the amount says {Money(amount)}.",
-                    BlocksApproval: false));
+                problems.Add(Mismatch(
+                    "lineMismatch", $"lines[{i}].amount", ProblemLevel.Warning, $"Line {i + 1} doesn't add up",
+                    "Quantity × unit price is", quantity * unitPrice, "amount", amount));
             }
         }
     }
@@ -126,23 +152,41 @@ public static class InvoiceChecker
         if (context.DuplicateExists && HasText(fields.InvoiceNumber))
         {
             var message = context.DuplicateOfApproved
-                ? "An approved invoice from this supplier already has this number. Approving this one needs a second confirmation."
+                ? "An approved invoice from this supplier already has this number."
                 : "Another invoice from this supplier already has this number.";
-            problems.Add(new Problem("duplicateInvoice", "invoiceNumber", message, BlocksApproval: false));
+            problems.Add(new Problem(
+                "duplicateInvoice", "invoiceNumber", ProblemLevel.Warning, "Possible duplicate", message));
         }
 
         if (!context.SupplierKnown)
         {
-            problems.Add(new Problem("unknownSupplier", "supplierName", "New supplier: no approved invoice from it yet.", BlocksApproval: false));
+            problems.Add(new Problem(
+                "unknownSupplier", "supplierName", ProblemLevel.Note, "New supplier", "No approved invoice from it yet."));
         }
     }
 
-    private static Problem TotalsMismatch(string field, string message) =>
-        new("totalsMismatch", field, message, BlocksApproval: true);
+    /// <param name="start">How the message starts, up to the expected amount.</param>
+    /// <param name="statedBy">The name of the amount on the invoice that says something else.</param>
+    private static Problem Mismatch(
+        string code, string field, ProblemLevel level, string title, string start, decimal expected, string statedBy, decimal stated)
+    {
+        // The difference is that of the amounts as they are shown.
+        expected = ToCents(expected);
+        stated = ToCents(stated);
+        return new Problem(
+            code,
+            field,
+            level,
+            title,
+            $"{start} {Money(expected)}, but the {statedBy} says {Money(stated)}.",
+            new ProblemSum(expected, stated, Math.Abs(expected - stated)));
+    }
 
     private static bool HasText(string? value) => !string.IsNullOrWhiteSpace(value);
 
     private static bool Matches(decimal a, decimal b) => Math.Abs(a - b) <= Tolerance;
 
-    private static string Money(decimal value) => value.ToString("0.00", CultureInfo.InvariantCulture);
+    private static decimal ToCents(decimal value) => Math.Round(value, 2, MidpointRounding.AwayFromZero);
+
+    private static string Money(decimal value) => value.ToString("#,##0.00", CultureInfo.InvariantCulture);
 }

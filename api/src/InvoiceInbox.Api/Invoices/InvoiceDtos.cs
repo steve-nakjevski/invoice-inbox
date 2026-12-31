@@ -4,6 +4,7 @@ using InvoiceInbox.Api.Data;
 namespace InvoiceInbox.Api.Invoices;
 
 /// <summary>An invoice as the list shows it.</summary>
+/// <param name="Problems">Empty unless the invoice waits for review.</param>
 public sealed record InvoiceSummaryDto(
     Guid Id,
     InvoiceStatus Status,
@@ -16,12 +17,22 @@ public sealed record InvoiceSummaryDto(
     decimal? Total,
     DateTime CreatedAt,
     string? FailureReason,
-    bool CanRetry);
+    bool CanRetry,
+    IReadOnlyList<Problem> Problems);
 
 /// <summary>How many invoices there are in each status.</summary>
 public sealed record StatusCountsDto(int Processing, int NeedsReview, int Approved, int Rejected, int Failed);
 
-public sealed record InvoiceListDto(IReadOnlyList<InvoiceSummaryDto> Items, StatusCountsDto Counts);
+/// <summary>The totals of the waiting invoices in one currency, added up.</summary>
+public sealed record CurrencyTotalDto(string Currency, decimal Total);
+
+/// <summary>All invoices waiting for review in short, also those the list has no room for.</summary>
+/// <param name="WithProblems">How many have a problem that blocks the approval or a warning. A note does not count.</param>
+/// <param name="Totals">Sorted by currency. An invoice without a total or a currency is not in them.</param>
+/// <param name="FirstId">The invoice to review first: the first of the open list.</param>
+public sealed record WaitingDto(int WithProblems, IReadOnlyList<CurrencyTotalDto> Totals, Guid? FirstId);
+
+public sealed record InvoiceListDto(IReadOnlyList<InvoiceSummaryDto> Items, StatusCountsDto Counts, WaitingDto Waiting);
 
 /// <summary>What is said about a field that cannot be accepted. {1} is the limit of the field.</summary>
 internal static class FieldMessages
